@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小芽手记 · Android 界面设计</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --canvas:#F3F0E7; --paper:#FCFAF4; --white:#FFFFFF; --ink:#182E26; --muted:#4F6358;
+  --green:#23493A; --soft:#E1EBDF; --line:#DDE1D7; --peach:#F4E4D7; --amber:#734329;
+  --mint:#D0E3D0; --night:#11231C; --dark-panel:#1B342A; --light-text:#F4F8EF; --dark-muted:#B8CCBE;
+  --body:'Noto Sans SC','Microsoft YaHei','WenQuanYi Micro Hei',sans-serif;
+  --numbers:'Manrope','Ubuntu Sans',sans-serif;
+  --r-control:12px; --r-card:16px; --r-panel:24px; --r-pill:999px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px;
+  --tap:48px; --ease:cubic-bezier(.2,0,0,1); --speed:220ms;
+  --label:12px; --body-size:14px; --title:24px; --display:clamp(34px,4vw,58px);
+}
+* { box-sizing:border-box; }
+body { margin:0; color:var(--ink); background:radial-gradient(ellipse at 86% 0%,var(--soft),transparent 40%), var(--canvas); font:var(--body-size)/1.5 var(--body); }
+button,input,textarea { font:inherit; color:inherit; }
+button { min-height:var(--tap); cursor:pointer; border:0; background:none; transition:transform var(--speed) var(--ease),background var(--speed) var(--ease); }
+button:disabled { cursor:not-allowed; opacity:.62; }
+button:not(:disabled):active { transform:scale(.97); }
+:focus-visible { outline:3px solid var(--amber); outline-offset:2px; }
+[hidden] { display:none !important; }
+h1,h2,h3,p,figure,fieldset { margin:0; }
+h1,h2,h3 { line-height:1.2; }
+svg { display:block; }
+.icon { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.num,.kicker { font-family:var(--numbers),var(--body); font-variant-numeric:tabular-nums; }
+.board { max-width:1456px; padding:var(--s6) clamp(16px,4vw,56px) var(--s8); margin:auto; }
+.mast { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); padding-bottom:var(--s3); gap:var(--s3); }
+.wordmark { display:flex; align-items:center; gap:var(--s2); font-size:16px; font-weight:800; letter-spacing:.08em; }
+.wordmark-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:var(--r-control); background:var(--green); color:var(--white); }
+.theme { border-radius:var(--r-pill); border:1px solid var(--green); padding:0 var(--s4); font-size:var(--label); font-weight:700; }
+.theme:hover { background:var(--soft); }
+.intro { padding:var(--s6) 0 var(--s5); display:flex; justify-content:space-between; align-items:end; gap:var(--s4); flex-wrap:wrap; }
+.kicker { font-size:var(--label); color:var(--muted); letter-spacing:.14em; font-weight:800; }
+.intro h1 { font-size:var(--display); letter-spacing:-.055em; line-height:1.12; margin-top:var(--s1); }
+.intro h1 span { color:var(--green); }
+.intro-note { max-width:320px; padding-left:var(--s3); border-left:2px solid var(--green); color:var(--muted); }
+.flow { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(16px,2.25vw,32px); align-items:start; }
+.spec { min-width:0; display:grid; grid-template-rows:subgrid; grid-row:span 3; row-gap:0; }
+.screen-label { display:flex; align-items:center; justify-content:space-between; gap:var(--s2); margin-bottom:var(--s2); padding:0 var(--s2); }
+.screen-label span:last-child { color:var(--muted); font-size:var(--label); }
+.device { display:flex; flex-direction:column; min-width:0; min-height:728px; background:var(--paper); border:1px solid var(--line); border-radius:var(--r-panel); overflow:hidden; box-shadow:0 2px 4px rgba(24,46,38,.07),0 12px 32px rgba(24,46,38,.09); }
+.status { display:flex; justify-content:space-between; align-items:center; min-height:36px; padding:var(--s2) var(--s5) 0; font-size:var(--label); font-weight:800; }
+.status-end { display:flex; gap:var(--s1); align-items:center; }
+.status-end svg { width:16px; height:16px; }
+.app-header { display:flex; align-items:center; justify-content:space-between; gap:var(--s2); padding:var(--s2) var(--s4) var(--s3); }
+.profile { display:flex; align-items:center; gap:var(--s2); }
+.avatar { display:grid; place-items:center; width:44px; height:44px; border-radius:var(--r-pill); background:var(--peach); color:var(--amber); }
+.avatar svg { width:28px; height:28px; }
+.app-header h2 { font-size:var(--title); letter-spacing:-.045em; }
+.sub,.muted { font-size:var(--label); color:var(--muted); }
+.btn-outline,.btn-icon,.btn-back { display:inline-flex; align-items:center; justify-content:center; gap:var(--s1); border-radius:var(--r-control); font-weight:700; }
+.btn-outline { border:1px solid var(--line); background:var(--white); padding:0 var(--s2); }
+.btn-icon { width:var(--tap); padding:0; }
+.btn-back { padding:0 var(--s2); flex:none; }
+.btn-outline:hover,.btn-icon:hover,.btn-back:hover,.btn-text:hover { background:var(--soft); }
+.header-left { display:flex; align-items:center; gap:var(--s1); }
+.header-left .btn-icon { margin-left:-8px; }
+.phone-content { flex:1; padding:0 var(--s4) var(--s3); display:flex; flex-direction:column; gap:var(--s3); }
+.hero { position:relative; isolation:isolate; overflow:hidden; background:var(--green); color:var(--white); border-radius:var(--r-card); padding:var(--s4); min-height:128px; }
+.hero p { color:var(--mint); }
+.hero .small { font-size:var(--label); }
+.hero .recency { display:flex; align-items:baseline; gap:var(--s1); line-height:1.05; margin:var(--s1) 0 var(--s2); width:fit-content; }
+.recency b { font-size:clamp(28px,3vw,44px); font-weight:800; letter-spacing:-.055em; }
+.recency small { font-size:var(--label); margin-right:var(--s1); }
+.hero-art { position:absolute; right:0; bottom:0; width:44%; max-width:184px; height:100%; z-index:-1; color:var(--mint); }
+.date-line { display:flex; justify-content:space-between; align-items:center; }
+.date-line h3,.section-title { font-size:16px; font-weight:800; }
+.date-controls { display:flex; align-items:center; gap:var(--s1); }
+.date-controls .btn-icon { border:1px solid var(--line); background:var(--white); }
+.date-controls .btn-icon:hover { background:var(--soft); }
+.stats { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:var(--s1); border:1px solid var(--line); border-radius:var(--r-card); background:var(--white); padding:var(--s2); text-align:center; }
+.stats div + div { border-left:1px solid var(--line); }
+.stats b { display:block; font-size:17px; white-space:nowrap; line-height:1.35; }
+.stats b span:not([id]) { font-size:var(--label); }
+.stats p { font-size:var(--label); color:var(--muted); }
+.timeline-head { display:flex; justify-content:space-between; align-items:center; padding-top:var(--s1); }
+.timeline { display:grid; padding:0; margin:0; list-style:none; }
+.event { display:grid; grid-template-columns:40px minmax(0,1fr) auto; align-items:center; gap:var(--s2); min-height:56px; border-bottom:1px solid var(--line); }
+.event + .event { margin-top:var(--s1); }
+.event-icon { display:grid; place-items:center; border-radius:var(--r-control); width:40px; height:40px; color:var(--green); background:var(--soft); }
+.event-icon.peach { background:var(--peach); color:var(--amber); }
+.event strong { display:block; font-size:var(--body-size); }
+.event p { font-size:var(--label); color:var(--muted); }
+.event-meta { text-align:right; color:var(--muted); font-size:var(--label); white-space:nowrap; }
+.event-meta small { display:block; font-size:inherit; }
+.event p { text-wrap:pretty; }
+.footer { border-top:1px solid var(--line); padding:var(--s2) var(--s4) var(--s3); background:var(--white); }
+.quick { display:grid; grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)); gap:var(--s1); }
+.quick button { display:grid; place-items:center; align-content:center; gap:var(--s1); border-radius:var(--r-control); min-height:56px; font-size:var(--label); white-space:nowrap; }
+.quick button:not(.primary):hover { background:var(--soft); }
+.primary { background:var(--green); color:var(--white); border-radius:var(--r-control); font-weight:800; padding:0 var(--s3); }
+.primary:hover { background:var(--ink); }
+.nav-line { width:96px; height:4px; border-radius:var(--r-pill); background:var(--ink); opacity:.45; margin:var(--s2) auto 0; }
+.panel { border-radius:var(--r-card); background:var(--white); border:1px solid var(--line); padding:var(--s3); }
+.field { display:flex; justify-content:space-between; align-items:center; gap:var(--s2); min-height:var(--tap); }
+.field input { min-height:var(--tap); min-width:0; padding:0 var(--s2); border-radius:var(--r-control); border:1px solid var(--line); background:var(--paper); font-weight:700; }
+.field input[type=time] { max-width:116px; }
+.field strong { font-size:var(--body-size); }
+.method-section { padding:0; border:0; min-width:0; }
+.method-section legend { padding:0 0 var(--s2); width:100%; }
+.methods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s2); }
+.method { display:flex; align-items:center; justify-content:center; gap:var(--s1); position:relative; border-radius:var(--r-control); font-size:var(--label); font-weight:800; min-height:48px; border:1px solid var(--line); background:var(--white); white-space:nowrap; }
+.method .icon { width:16px; height:16px; }
+.method[aria-pressed=true] { background:var(--soft); border-color:var(--green); }
+.method:hover { border-color:var(--green); }
+.form-card { display:grid; gap:var(--s2); }
+.mode { display:grid; grid-template-columns:1fr 1fr; padding:var(--s1); border-radius:var(--r-control); background:var(--paper); gap:var(--s1); }
+.mode button { min-height:48px; border-radius:var(--r-control); color:var(--muted); font-size:var(--label); font-weight:800; }
+.mode button[aria-pressed=true] { background:var(--white); color:var(--green); box-shadow:0 1px 2px rgba(24,46,38,.06),0 2px 4px rgba(24,46,38,.06); }
+.mode button:hover { color:var(--green); background:var(--soft); }
+.fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s2); }
+.fields label { display:grid; gap:var(--s1); font-size:var(--label); font-weight:700; color:var(--muted); }
+.fields label span span { float:right; font-weight:500; }
+.fields input { min-height:var(--tap); width:100%; padding:0 var(--s2); border-radius:var(--r-control); border:1px solid var(--line); background:var(--paper); font:800 17px var(--numbers); color:var(--ink); }
+.fields input:hover,.field input:hover { border-color:var(--green); }
+.fields .btn-outline { align-self:end; }
+.fields .btn-outline:only-child,.fields:has(> label[hidden]) > .btn-outline { grid-column:1/-1; }
+.form-note { border:0; padding:var(--s2) 0 0; background:transparent; width:100%; text-align:left; min-height:var(--tap); resize:vertical; }
+.form-note::placeholder { color:var(--muted); }
+.note-wrap { padding:0 var(--s3); }
+.save-bar { display:grid; gap:var(--s2); }
+.save-bar button { min-height:52px; }
+.save-bar p { font-size:var(--label); color:var(--muted); text-align:center; }
+.primary[aria-busy=true] { animation:pulse 800ms var(--ease) infinite alternate; }
+@keyframes pulse { to { opacity:.55; } }
+.timer-block { display:grid; grid-template-columns:1fr 1fr; gap:var(--s2); }
+.timer-block button { background:var(--soft); border-radius:var(--r-control); }
+.timer-block button[aria-pressed=true] { background:var(--green); color:var(--white); }
+.reminder-hero { padding:var(--s4); border-radius:var(--r-card); position:relative; isolation:isolate; overflow:hidden; background:var(--soft); color:var(--ink); }
+.reminder-hero .reminder-time { font-size:48px; font-weight:800; line-height:1.06; letter-spacing:-.06em; margin:var(--s1) 0; }
+.pill { padding:var(--s1) var(--s2); font-size:var(--label); border-radius:var(--r-pill); font-weight:800; display:inline-flex; align-items:center; gap:var(--s1); color:var(--green); background:var(--white); }
+.pill svg { width:16px; height:16px; }
+.reminder-hero .hero-art { color:var(--green); opacity:.72; }
+.delta { display:grid; gap:var(--s1); }
+.delta-row { display:grid; grid-template-columns:24px 1fr auto; align-items:center; gap:var(--s2); min-height:36px; }
+.delta-row + .delta-row { border-top:1px solid var(--line); }
+.delta-row .icon { width:18px; height:18px; color:var(--green); }
+.interval-settings { display:grid; gap:var(--s1); }
+.rule { padding:var(--s2); border-radius:var(--r-control); background:var(--peach); color:var(--amber); font-size:var(--label); }
+.status-note { display:flex; align-items:center; gap:var(--s1); color:var(--muted); font-size:var(--label); margin-top:auto; }
+.status-note .icon { width:16px; height:16px; }
+.caption { padding:var(--s3) var(--s2) 0; color:var(--muted); font-size:var(--label); }
+.board-footer { display:flex; justify-content:space-between; gap:var(--s3); flex-wrap:wrap; margin-top:var(--s5); padding-top:var(--s3); border-top:1px solid var(--line); }
+.toast { position:fixed; z-index:2; bottom:var(--s6); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px); background:var(--ink); color:var(--white); border-radius:var(--r-control); padding:var(--s3) var(--s4); }
+.spotlight { animation:spotlight 380ms var(--ease); }
+@keyframes spotlight { from { transform:translateY(4px); opacity:.65; } }
+:root[data-theme=dark] { color-scheme:dark; --canvas:#11231C; --paper:#11231C; --white:#1B342A; --ink:#F4F8EF; --muted:#B8CCBE; --green:#D0E3D0; --soft:#23493A; --line:#4F6358; --peach:#734329; --amber:#F4E4D7; --mint:#23493A; }
+[data-theme=dark] .hero,[data-theme=dark] .primary,[data-theme=dark] .wordmark-icon,[data-theme=dark] .timer-block button[aria-pressed=true] { color:var(--night); }
+[data-theme=dark] .hero p { color:var(--mint); }
+[data-theme=dark] .primary:hover { background:var(--ink); }
+[data-theme=dark] .toast { color:var(--night); }
+@media(max-width:1050px) { .flow { grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); row-gap:var(--s8); } .spec { grid-row:auto; grid-template-rows:auto 1fr auto; } }
+@media(min-width:1051px) { .flow { row-gap:0; } }
+@media(max-width:420px) { .board { padding-inline:var(--s3); } .app-header,.phone-content,.footer { padding-inline:var(--s3); } .intro { align-items:start; } }
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; } }
+@media print { .theme,.toast { display:none; } body { print-color-adjust:exact; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+ <symbol id="sprout" viewBox="0 0 24 24"><path d="M12 21v-8M12 15C5 15 3 11 3 7c6 0 9 3 9 8Zm0 1c0-7 3-12 9-12 0 6-3 11-9 12Z"/></symbol>
+ <symbol id="moon" viewBox="0 0 24 24"><path d="M20.1 15.4A8.6 8.6 0 0 1 8.6 3.9a8.7 8.7 0 1 0 11.5 11.5Z"/><path d="M17 4v6m-3-3h6"/></symbol>
+ <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+ <symbol id="bell" viewBox="0 0 24 24"><path d="M9 19a3 3 0 0 0 6 0M5 17h14l-2-3v-4c0-3-2-5-5-5s-5 2-5 5v4l-2 3Z"/><path d="M12 3v2"/></symbol>
+ <symbol id="bottle" viewBox="0 0 24 24"><path d="M10 7V5a2 2 0 1 1 4 0v2M8 7h8v3H8zM8 10a4 4 0 0 0-2 3.4V20a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-6.6a4 4 0 0 0-2-3.4M7 14h4m-4 3h4"/></symbol>
+ <symbol id="diaper" viewBox="0 0 24 24"><path d="M4 5h16v8c0 3.8-3.6 7-8 7s-8-3.2-8-7V5Zm0 6c4 0 7 3.3 7 8m9-8c-4 0-7 3.3-7 8M4 8h4m8 0h4"/></symbol>
+ <symbol id="drop" viewBox="0 0 24 24"><path d="M19 15a7 7 0 0 1-14 0c0-4 7-11 7-11s7 7 7 11Z"/><path d="M8.5 15.5a3.5 3.5 0 0 0 3 3"/></symbol>
+ <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+ <symbol id="prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+ <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+ <symbol id="back" viewBox="0 0 24 24"><path d="m12 5-7 7 7 7m-7-7h14"/></symbol>
+ <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+ <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+ <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 16v-4m0-4h.01"/></symbol>
+ <symbol id="signal" viewBox="0 0 24 24"><path d="M4 19v-3m5 3v-6m5 6v-9m5 9V6" stroke-width="2.6"/></symbol>
+ <symbol id="battery" viewBox="0 0 24 24"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M7 10h9v4H7z" fill="currentColor"/></symbol>
+</svg>
+<main class="board">
+ <header class="mast">
+  <div class="wordmark"><span class="wordmark-icon"><svg class="icon"><use href="#sprout"/></svg></span>小芽手记</div>
+  <button class="theme" id="theme" type="button" aria-pressed="false">切换夜间</button>
+ </header>
+ <div class="intro">
+  <div><p class="kicker">ANDROID / V1 &nbsp;·&nbsp; 喂养与提醒</p><h1>一顿奶，<span>一条记录。</span></h1></div>
+  <p class="intro-note">喂完顺手记，夜里抬眼看。<br>从上一次真实记录，算下次提醒。</p>
+ </div>
+ <div class="flow">
+  <figure class="spec" id="home">
+   <div class="screen-label"><span class="kicker">01 / 记录首页</span><span>一眼看到上次</span></div>
+   <section class="device" aria-label="记录首页">
+    <div class="status" aria-hidden="true"><span class="num">10:38</span><span class="status-end"><svg class="icon"><use href="#signal"/></svg><svg class="icon"><use href="#battery"/></svg></span></div>
+    <header class="app-header">
+     <div class="profile"><div class="avatar"><svg class="icon"><use href="#sprout"/></svg></div><div><h2>宝宝日记</h2><p class="sub">小芽 · 2 个月</p></div></div>
+     <button type="button" class="btn-outline" data-jump="reminders"><svg class="icon"><use href="#bell"/></svg>提醒</button>
+    </header>
+    <div class="phone-content">
+     <div class="hero">
+      <p class="small">距上次喂奶</p>
+      <div class="recency num" id="recency"><b>08</b><small>分钟</small></div>
+      <p class="small" id="recent-text">10:30 · 混合喂养</p>
+      <svg class="hero-art" viewBox="0 0 160 130" fill="none" aria-hidden="true">
+       <path d="M112 140c-19-34-42-58-70-75m69 72c-5-42 2-73 22-103" stroke="currentColor" stroke-width="1.5" opacity=".65"/>
+       <path d="M79 99c-28 2-49-12-54-37 27-1 48 11 54 37Zm28 3c-2-33 11-50 42-57 1 27-14 48-42 57Z" fill="currentColor" opacity=".25"/>
+       <path d="M27 34h12m-6-6v12M119 20h8m-4-4v8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+       <circle cx="85" cy="39" r="20" stroke="currentColor" opacity=".55"/><circle cx="57" cy="115" r="3" fill="currentColor"/>
+      </svg>
+     </div>
+     <div class="date-line"><div><h3 id="day">今天</h3><p id="date" class="sub">12 月 1 日 · 周二</p></div><div class="date-controls"><button class="btn-icon" id="previous" aria-label="前一天"><svg class="icon"><use href="#prev"/></svg></button><button class="btn-icon" id="later" aria-label="后一天" disabled><svg class="icon"><use href="#next"/></svg></button></div></div>
+     <div class="stats" id="stats">
+      <div><b class="num"><span id="meal-count">4</span> <span>次</span></b><p>喂奶</p></div>
+      <div><b class="num"><span id="minute-count">36</span> <span>分</span></b><p>亲喂</p></div>
+      <div><b class="num"><span id="milk-count">180</span> <span>mL</span></b><p>瓶喂</p></div>
+      <div><b class="num">3 <span>次</span></b><p>换尿布</p></div>
+      <div><b class="num">2.5 <span>h</span></b><p>睡眠</p></div>
+     </div>
+     <div class="timeline-head"><h3 class="section-title">记录时间线</h3><span class="sub" id="log-count">最近 3 条</span></div>
+     <ul class="timeline" id="events">
+      <li class="event" id="demo-meal"><span class="event-icon"><svg class="icon"><use href="#bottle"/></svg></span><div><strong>混合喂养</strong><p>亲喂 12 分 · 母乳 30 mL · 奶粉 40 mL</p></div><div class="event-meta"><time class="num">10:30</time><small>8 分钟前</small></div></li>
+      <li class="event"><span class="event-icon peach"><svg class="icon"><use href="#diaper"/></svg></span><div><strong>换尿布</strong><p>尿 + 便</p></div><div class="event-meta"><time class="num">09:50</time><small>48 分钟前</small></div></li>
+      <li class="event"><span class="event-icon"><svg class="icon"><use href="#moon"/></svg></span><div><strong>睡眠</strong><p>08:10 – 09:35 · 1 小时 25 分</p></div><div class="event-meta"><time class="num">09:35</time><small>1 小时 3 分前</small></div></li>
+     </ul>
+     <p class="muted" id="empty-day" hidden>预览仅提供今天的示例记录。</p>
+    </div>
+    <footer class="footer"><div class="quick">
+     <button class="primary" data-jump="feeding"><svg class="icon"><use href="#plus"/></svg>记喂奶</button>
+     <button data-msg="睡眠和尿布的录入不在这三屏设计稿内。"><svg class="icon"><use href="#moon"/></svg>睡眠</button>
+     <button data-msg="睡眠和尿布的录入不在这三屏设计稿内。"><svg class="icon"><use href="#diaper"/></svg>尿布</button>
+     <button data-msg="实际 App 中从这里直接记吸奶。"><svg class="icon"><use href="#drop"/></svg>吸奶</button>
+    </div><div class="nav-line" aria-hidden="true"></div></footer>
+   </section>
+   <figcaption class="caption">最近一顿放在首屏；常用记录放在拇指够得着的位置。</figcaption>
+  </figure>
+  <figure class="spec" id="feeding">
+   <div class="screen-label"><span class="kicker">02 / 混合喂养</span><span>多种方式，一起保存</span></div>
+   <form class="device" id="meal-form" aria-labelledby="feeding-title">
+    <div class="status" aria-hidden="true"><span class="num">10:38</span><span class="status-end"><svg class="icon"><use href="#signal"/></svg><svg class="icon"><use href="#battery"/></svg></span></div>
+    <header class="app-header"><div class="header-left"><button type="button" class="btn-icon" data-jump="home" aria-label="返回记录首页"><svg class="icon"><use href="#back"/></svg></button><div><h2 id="feeding-title">记喂奶</h2><p class="sub">把这一顿一起记下来</p></div></div></header>
+    <div class="phone-content">
+     <label class="panel field"><strong>喂奶时间</strong><input type="time" value="10:30" id="meal-time" required></label>
+     <fieldset class="method-section"><legend><strong class="section-title">喂养方式</strong> <span class="muted">可多选</span></legend>
+      <div class="methods">
+       <button type="button" class="method" data-method="nurse" aria-pressed="true"><svg class="icon"><use href="#check"/></svg>亲喂</button>
+       <button type="button" class="method" data-method="breast" aria-pressed="true"><svg class="icon"><use href="#check"/></svg>母乳瓶喂</button>
+       <button type="button" class="method" data-method="formula" aria-pressed="true"><svg class="icon"><use href="#check"/></svg>奶粉</button>
+      </div>
+     </fieldset>
+     <section class="panel form-card" id="nurse-fields" aria-label="亲喂">
+      <h3 class="section-title">亲喂时长</h3>
+      <div class="mode" aria-label="亲喂模式">
+       <button type="button" id="manual" aria-pressed="true">手动补记</button><button type="button" id="automatic" aria-pressed="false">左右计时</button>
+      </div>
+      <div class="fields" id="manual-fields">
+       <label id="total-minutes"><span>总时长 <span>分钟</span></span><input class="num" type="number" inputmode="numeric" min="1" max="1440" id="minutes" value="12"></label>
+       <button type="button" class="btn-outline" id="split-toggle" aria-expanded="false" aria-controls="split-fields">按左右侧填</button>
+      </div>
+      <div class="fields" id="split-fields" hidden>
+       <label><span>左侧 <span>分钟</span></span><input type="number" inputmode="numeric" min="0" max="1440" id="left-min"></label>
+       <label><span>右侧 <span>分钟</span></span><input type="number" inputmode="numeric" min="0" max="1440" id="right-min"></label>
+      </div>
+      <div class="timer-block" id="timer-fields" hidden aria-label="左右侧计时">
+       <button type="button" data-side="left" aria-pressed="false">左侧 <span class="num">00:00</span></button>
+       <button type="button" data-side="right" aria-pressed="false">右侧 <span class="num">00:00</span></button>
+      </div>
+     </section>
+     <section class="panel form-card" id="bottle-fields" aria-label="瓶喂量">
+      <h3 class="section-title">实际喝下的量</h3>
+      <div class="fields">
+       <label id="breast-fields"><span>母乳瓶喂 <span>mL</span></span><input type="number" inputmode="numeric" min="1" max="2000" id="breast" value="30"></label>
+       <label id="formula-fields"><span>奶粉 <span>mL</span></span><input type="number" inputmode="numeric" min="1" max="2000" id="formula" value="40"></label>
+      </div>
+     </section>
+     <label class="panel note-wrap"><textarea class="form-note" rows="1" aria-label="备注（选填）" placeholder="添加备注（选填）"></textarea></label>
+    </div>
+    <footer class="footer"><div class="save-bar"><button type="submit" class="primary" id="save">保存本次喂奶</button><p id="save-summary">1 次喂奶 · 12 分钟亲喂 · 70 mL 瓶喂</p></div><div class="nav-line" aria-hidden="true"></div></footer>
+   </form>
+   <figcaption class="caption">三种方式可叠加；亲喂时长与瓶喂奶量分别统计。</figcaption>
+  </figure>
+  <figure class="spec" id="reminders">
+   <div class="screen-label"><span class="kicker">03 / 吸奶提醒</span><span>为什么是这个时间</span></div>
+   <section class="device" aria-label="吸奶提醒">
+    <div class="status" aria-hidden="true"><span class="num">10:38</span><span class="status-end"><svg class="icon"><use href="#signal"/></svg><svg class="icon"><use href="#battery"/></svg></span></div>
+    <header class="app-header"><div class="header-left"><button class="btn-icon" type="button" data-jump="home" aria-label="返回记录首页"><svg class="icon"><use href="#back"/></svg></button><div><h2>吸奶提醒</h2><p class="sub">按你的计划提醒</p></div></div></header>
+    <div class="phone-content">
+     <div class="reminder-hero">
+      <p class="small" id="reminder-label">下次吸奶 · 今天</p>
+      <p class="reminder-time num" id="next-time">13:30</p>
+      <span class="pill" id="why-badge"><svg class="icon"><use href="#check"/></svg><span id="why">已根据亲喂重算</span></span>
+      <svg class="hero-art" viewBox="0 0 160 130" fill="none" aria-hidden="true">
+       <circle cx="104" cy="67" r="36" stroke="currentColor" stroke-width="1.5"/>
+       <circle cx="104" cy="67" r="44" stroke="currentColor" opacity=".36" stroke-dasharray="2 5"/>
+       <path d="M104 46v22l13 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+       <path d="M62 119c6-13 15-18 28-17-3 12-12 19-28 17Zm-9-95h13m-6.5-6.5v13M138 109h10m-5-5v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
+     </div>
+     <section class="panel delta" id="reason-card" aria-labelledby="reason-title">
+      <h3 class="section-title" id="reason-title">提醒为什么变了？</h3>
+      <div class="delta-row"><svg class="icon"><use href="#clock"/></svg><span class="muted" id="previous-reason">原计划（09:00 吸奶）</span><del class="num" id="old-time">12:00</del></div>
+      <div class="delta-row"><svg class="icon"><use href="#check"/></svg><strong id="base-reason">10:30 亲喂，重新起算</strong><strong class="num" id="recalc-time">13:30</strong></div>
+     </section>
+     <section class="panel interval-settings" aria-labelledby="rules-title">
+      <h3 class="section-title" id="rules-title">提醒规则</h3>
+      <div class="mode" aria-label="提醒方式">
+       <button type="button" id="rolling" aria-pressed="true">按记录间隔</button><button type="button" id="fixed" aria-pressed="false">固定时刻</button>
+      </div>
+      <label class="field" id="interval-row"><strong>提醒间隔</strong><span><input id="interval" class="num" type="number" min="1" max="24" value="3" aria-label="提醒间隔（小时）" style="width:64px"> 小时</span></label>
+      <label class="field" id="fixed-row" hidden><strong>每天提醒时间</strong><input type="time" id="fixed-time" value="12:00"></label>
+      <p class="rule" id="rule-copy">亲喂或吸奶后重新计时。仅瓶喂不影响吸奶提醒。</p>
+     </section>
+     <p class="status-note"><svg class="icon"><use href="#info"/></svg>示例间隔由用户设置，不是护理建议。</p>
+    </div>
+    <footer class="footer"><div class="save-bar"><button class="primary" type="button" id="save-reminder">保存提醒设置</button></div><div class="nav-line" aria-hidden="true"></div></footer>
+   </section>
+   <figcaption class="caption">旧提醒、新时间和触发记录都看得见。</figcaption>
+  </figure>
+ </div>
+ <footer class="board-footer"><span class="kicker">小芽手记 / 界面设计 v0.1</span><span class="muted">高保真交互预览 · 示例数据 · 不发送系统通知</span></footer>
+</main>
+<div class="toast" role="status" id="notice" hidden></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const all = (selector) => [...document.querySelectorAll(selector)];
+const fmt = (m) => `${String(Math.floor((m % 1440) / 60)).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}`;
+const toMinutes = (s) => s.split(':').reduce((total,part) => total * 60 + Number(part),0);
+let noticeTimer, dayOffset = 0, activeSide = null, started = 0, base = 630, previousBase = 540, manual = true, rolling = true, split = false;
+const elapsed = {left:0,right:0};
+const examples = [{time:630, n:12, b:30, f:40}];
+const method = Object.fromEntries(all('[data-method]').map((button) => [button.dataset.method,button]));
+const selected = (key) => method[key].getAttribute('aria-pressed') === 'true';
+const pressed = (node,value) => node.setAttribute('aria-pressed',String(value));
+function toast(text) {
+  clearTimeout(noticeTimer);
+  $('notice').textContent = text; $('notice').hidden = false;
+  noticeTimer = setTimeout(() => $('notice').hidden = true,3000);
+}
+function jump(id) {
+  const card = $(id), heading = card.querySelector('h2');
+  card.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',block:'nearest'});
+  heading.tabIndex = -1; heading.focus({preventScroll:true});
+  const device = card.querySelector('.device');
+  device.classList.remove('spotlight'); void device.offsetWidth; device.classList.add('spotlight');
+}
+all('[data-jump]').forEach((b) => b.onclick = () => jump(b.dataset.jump));
+all('[data-msg]').forEach((b) => b.onclick = () => toast(b.dataset.msg));
+$('theme').onclick = () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  pressed($('theme'),dark); $('theme').textContent = dark ? '切换日间' : '切换夜间';
+};
+function samplingDate() {
+  const d = new Date(2026,11,1+dayOffset);
+  $('day').textContent = dayOffset === 0 ? '今天' : dayOffset === -1 ? '昨天' : '历史记录';
+  $('date').textContent = `${d.getMonth()+1} 月 ${d.getDate()} 日 · 周${'日一二三四五六'[d.getDay()]}`;
+  $('later').disabled = dayOffset === 0;
+  for (const id of ['stats','events','log-count']) $(id).hidden = dayOffset !== 0;
+  $('empty-day').hidden = dayOffset === 0;
+}
+$('previous').onclick = () => { dayOffset--; samplingDate(); };
+$('later').onclick = () => { dayOffset++; samplingDate(); };
+function sideSeconds(side) { return Math.floor((elapsed[side]+(activeSide === side ? Date.now()-started : 0))/1000); }
+function stopSide() { if (activeSide) elapsed[activeSide] += Date.now()-started; activeSide = null; }
+function tick() {
+  all('[data-side]').forEach((b) => {const sec=sideSeconds(b.dataset.side); b.querySelector('span').textContent = `${String(Math.floor(sec/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`; pressed(b,b.dataset.side===activeSide);});
+}
+all('[data-side]').forEach((b) => b.onclick = () => {
+  const side = b.dataset.side, wasRunning = activeSide === side;
+  stopSide(); if (!wasRunning) { activeSide = side; started = Date.now(); } tick(); updateMeal();
+});
+setInterval(() => { if (activeSide) { tick(); updateMeal(); } },500);
+function meal() {
+  const value = (id) => Math.max(0,Number($(id).value));
+  const n = !selected('nurse') ? 0 : !manual ? Math.ceil((sideSeconds('left')+sideSeconds('right'))/60) : split ? value('left-min')+value('right-min') : value('minutes');
+  return { n, b:selected('breast') ? value('breast') : 0, f:selected('formula') ? value('formula') : 0 };
+}
+function desc({n,b,f}) { return [n && `亲喂 ${n} 分`, b && `母乳 ${b} mL`, f && `奶粉 ${f} mL`].filter(Boolean).join(' · '); }
+function updateMeal() {
+  for (const [key,button] of Object.entries(method)) {
+    $(key+'-fields').hidden = !selected(key); button.querySelector('svg').style.visibility = selected(key) ? 'visible' : 'hidden';
+  }
+  $('bottle-fields').hidden = !selected('breast') && !selected('formula');
+  $('manual-fields').hidden = !manual; $('split-fields').hidden = !manual || !split; $('timer-fields').hidden = manual;
+  $('minutes').disabled = !selected('nurse') || !manual || split;
+  $('total-minutes').hidden = split;
+  $('left-min').disabled = $('right-min').disabled = !selected('nurse') || !manual || !split;
+  $('breast').disabled = !selected('breast'); $('formula').disabled = !selected('formula');
+  const {n,b,f} = meal();
+  $('save').disabled = !Object.keys(method).some(selected) || (selected('nurse') && !n) || (selected('breast') && !b) || (selected('formula') && !f);
+  $('save-summary').textContent = [n||b||f ? '1 次喂奶':'请选择喂养方式并填写',n && `${n} 分钟亲喂`,(b+f) && `${b+f} mL 瓶喂`].filter(Boolean).join(' · ');
+}
+Object.values(method).forEach((b) => b.onclick = () => { pressed(b,!selected(b.dataset.method)); if (!selected('nurse')) stopSide(); updateMeal(); });
+for (const [id,isManual] of [['manual',true],['automatic',false]]) $(id).onclick = () => { manual = isManual; if (manual) stopSide(); pressed($('manual'),manual); pressed($('automatic'),!manual); tick(); updateMeal(); };
+$('split-toggle').onclick = () => {split=!split; $('split-toggle').setAttribute('aria-expanded',String(split)); $('split-toggle').textContent=split?'改填总时长':'按左右侧填'; updateMeal();};
+all('#meal-form input[type=number]').forEach((input) => input.oninput = updateMeal);
+function refreshHome() {
+  const latest = examples[0];
+  const ago = Math.max(0,638-latest.time), h=Math.floor(ago/60), m=ago%60;
+  $('recency').innerHTML = `${h ? `<b>${h}</b><small>小时</small>` : ''}<b>${String(m).padStart(2,'0')}</b><small>分钟</small>`;
+  const type = (e) => [e.n,e.b,e.f].filter(Boolean).length > 1 ? '混合喂养' : e.n ? '亲喂' : e.b ? '母乳瓶喂' : '喂奶粉';
+  $('recent-text').textContent = `${fmt(latest.time)} · ${type(latest)}`;
+  $('meal-count').textContent = 3+examples.length;
+  $('minute-count').textContent = examples.reduce((acc,e)=>acc+e.n,24);
+  $('milk-count').textContent = examples.reduce((acc,e)=>acc+e.b+e.f,110);
+  $('log-count').textContent = `最近 ${2+examples.length} 条`;
+  all('.extra-meal').forEach((node) => node.remove());
+  for (const e of examples.filter((entry)=>!entry.original)) {
+    const row = $('demo-meal').cloneNode(true); row.removeAttribute('id'); row.classList.add('extra-meal');
+    row.querySelector('strong').textContent=type(e); row.querySelector('p').textContent=desc(e); row.querySelector('time').textContent=fmt(e.time);
+    const age=638-e.time, hours=Math.floor(age/60);
+    row.querySelector('small').textContent=age===0?'刚刚':hours?`${hours} 小时 ${age%60} 分前`:`${age} 分钟前`;
+    const rows = all('#events li');
+    const next = rows.find((el) => toMinutes(el.querySelector('time').textContent) <= e.time);
+    $('events').insertBefore(row,next||null);
+  }
+}
+examples[0].original = true;
+$('meal-form').onsubmit = (ev) => {
+  ev.preventDefault(); if ($('save').disabled) return;
+  const time = toMinutes($('meal-time').value);
+  if (time > 638) return toast('示例当前时间为 10:38，喂奶时间不能晚于现在。');
+  const save = $('save'), entry = {...meal(),time};
+  stopSide(); tick(); save.disabled = true; save.setAttribute('aria-busy','true'); save.textContent = '正在保存…';
+  setTimeout(() => {
+    examples.unshift(entry); examples.sort((a,b)=>b.time-a.time);
+    if (entry.n && entry.time > base) { previousBase=base; base=entry.time; }
+    dayOffset=0; samplingDate(); refreshHome(); updateReminder();
+    save.removeAttribute('aria-busy'); save.textContent = '保存本次喂奶'; updateMeal(); jump('home'); toast('已添加 1 条喂奶记录（仅预览）');
+  },260);
+};
+function updateReminder() {
+  const hours = Number($('interval').value);
+  const valid = Number.isInteger(hours) && hours >= 1 && hours <= 24;
+  const fixedTime = $('fixed-time').value;
+  const next = rolling ? (valid ? base+hours*60 : null) : !fixedTime ? null : toMinutes(fixedTime)+(toMinutes(fixedTime)<638 ? 1440 : 0);
+  $('next-time').textContent = next === null ? '--:--' : fmt(next);
+  $('reminder-label').textContent = next === null ? '请设置提醒时间' : `下次吸奶 · ${next >= 1440 ? '明天' : '今天'}`;
+  $('why').textContent = rolling ? '已根据亲喂重算' : '按固定计划提醒';
+  $('reason-card').hidden = !rolling; $('interval-row').hidden = !rolling; $('fixed-row').hidden = rolling;
+  $('recalc-time').textContent = next === null ? '--:--' : fmt(next);
+  $('base-reason').textContent = `${fmt(base)} 亲喂，重新起算`;
+  $('previous-reason').textContent = `原计划（${fmt(previousBase)} ${previousBase===540?'吸奶':'亲喂'}）`;
+  $('old-time').textContent = valid ? fmt(previousBase+hours*60) : '--:--';
+  $('rule-copy').textContent = rolling ? '亲喂或吸奶后重新计时。仅瓶喂不影响吸奶提醒。' : '固定提醒不随喂奶、吸奶和补记改变。';
+  $('save-reminder').disabled = next === null;
+}
+for (const [id,isRolling] of [['rolling',true],['fixed',false]]) $(id).onclick = () => { rolling=isRolling; pressed($('rolling'),rolling); pressed($('fixed'),!rolling); updateReminder(); };
+$('interval').oninput = $('fixed-time').oninput = updateReminder;
+$('save-reminder').onclick = () => toast('提醒设置已更新（预览不会发送通知）');
+</script>
+</body>
+</html>

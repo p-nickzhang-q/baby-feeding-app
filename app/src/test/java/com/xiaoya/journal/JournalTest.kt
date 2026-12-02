@@ -1,0 +1,58 @@
+package com.xiaoya.journal
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class JournalTest {
+    private val zone = ZoneId.of("Asia/Shanghai")
+    private val day = LocalDate.of(2026, 12, 1)
+    private fun at(dateTime: String) = LocalDateTime.parse("2026-12-$dateTime").atZone(zone).toInstant().toEpochMilli()
+    private val meal = Entry("mixed", Kind.MEAL, at("01T10:30"), nursing = 720, breast = 30, formula = 40)
+    private val bottle = Entry("bottle", Kind.MEAL, at("01T11:00"), formula = 40)
+    private val pump = Entry("pump", Kind.PUMP, at("01T09:00"), value = 90)
+    private val interval = Rule(Mode.INTERVAL, minutes = 180)
+
+    @Test fun mixedMealCountsOnceAndPumpedMilkIsNotIntake() {
+        assertEquals(Totals(1, 720, 30, 40, 1, 0), totals(listOf(meal, pump,
+            Entry("diaper", Kind.DIAPER, at("01T10:40"), value = 3)), day, zone))
+    }
+
+    @Test fun overnightSleepIsSplitAcrossCalendarDaysAndReminderStartsAtWakeUp() {
+        val sleep = Entry("overnight", Kind.SLEEP, at("01T23:45"), end = at("02T00:15"))
+        assertEquals(900L, totals(listOf(sleep), day, zone).sleep)
+        assertEquals(900L, totals(listOf(sleep), day.plusDays(1), zone).sleep)
+        assertEquals(at("02T03:15"), schedule(interval, Kind.SLEEP, listOf(sleep), at("02T01:00"), zone).time)
+    }
+
+    @Test fun pumpReminderUsesLatestNursingOrPumpingButNotBottles() {
+        val now = at("01T11:10")
+        assertEquals(at("01T12:00"), schedule(interval, Kind.PUMP, listOf(pump, bottle), now, zone).time)
+        assertEquals(at("01T13:30"), schedule(interval, Kind.PUMP, listOf(meal, bottle, pump), now, zone).time)
+        val latestPump = pump.copy(id = "later", time = at("01T11:05"))
+        assertEquals(at("01T14:05"), schedule(interval, Kind.PUMP, listOf(meal, latestPump, pump), now, zone).time)
+    }
+
+    @Test fun missingOrOverdueRecordsDoNotCreateAnUpcomingReminder() {
+        val now = at("01T15:00")
+        assertEquals(Due.WAITING, schedule(interval, Kind.PUMP, listOf(bottle), now, zone).state)
+        assertEquals(Due.DUE, schedule(interval, Kind.PUMP, listOf(meal), now, zone).state)
+        assertEquals(at("01T18:00"), schedule(interval.copy(initial = now), Kind.PUMP, emptyList(), now, zone).time)
+    }
+
+    @Test fun fixedReminderUsesSelectedWeekdaysAndIgnoresRecords() {
+        val wednesday = Rule(Mode.FIXED, fixedMinute = 21 * 60, weekdays = 1 shl 2)
+        assertEquals(at("02T21:00"), schedule(wednesday, Kind.PUMP, listOf(meal, pump), at("01T11:00"), zone).time)
+        assertEquals(at("09T21:00"), schedule(wednesday, Kind.PUMP, emptyList(), at("02T21:00"), zone).time)
+    }
+
+    @Test fun changingSideStopsPreviousTimerAndPauseStopsAccumulation() {
+        val active = NursingTimer().toggle(1, 10_000).toggle(2, 25_000)
+        assertEquals(15L, active.seconds(1, 30_000))
+        assertEquals(5L, active.seconds(2, 30_000))
+        val paused = active.toggle(2, 35_000)
+        assertEquals(10L, paused.seconds(2, 60_000))
+    }
+}

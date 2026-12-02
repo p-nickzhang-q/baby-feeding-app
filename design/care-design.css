@@ -1,0 +1,32 @@
+.care-section { margin-top:var(--s8); }
+.care-heading { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:var(--s2); padding-bottom:var(--s4); }
+.care-heading h2 { font-size:clamp(24px,3vw,36px); letter-spacing:-.04em; }
+.care-heading p { color:var(--muted); }
+.care-flow .device { min-height:672px; }
+.care-section .hero { min-height:148px; }
+.care-section .hero-art { width:48%; }
+.care-digits { display:flex; align-items:baseline; gap:var(--s1); width:fit-content; line-height:1.1; margin:var(--s1) 0 var(--s2); }
+.care-digits b { font-size:clamp(36px,4vw,52px); font-weight:800; letter-spacing:-.055em; }
+.care-section .warm-card { background:var(--peach); color:var(--amber); }
+.care-section .warm-card .small,.warm-card .hero-art { color:var(--amber); }
+.care-section .soft-card { background:var(--soft); color:var(--ink); }
+.care-section .soft-card .small { color:var(--muted); }
+.soft-card .hero-art { color:var(--green); }
+.care-choice { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--s2); }
+.care-choice .method { min-height:80px; display:grid; align-content:center; justify-items:center; gap:var(--s1); font-size:var(--body-size); }
+.care-choice .method .icon { width:22px; height:22px; }
+.care-choice .method .mark { width:16px; height:16px; visibility:hidden; }
+.care-choice .method[aria-pressed=true] .mark { visibility:visible; }
+.care-choice .method:focus-visible { outline-offset:-4px; }
+.care-summary { display:flex; align-items:center; gap:var(--s2); }
+.care-summary div { flex:1; }
+.care-summary strong { display:block; }
+.care-summary .icon { color:var(--green); }
+.care-summary .btn-icon { color:var(--green); }
+#sleep-time-fields { grid-template-columns:1fr; }
+.care-amount { width:88px; }
+.care-section .save-bar button { display:flex; align-items:center; justify-content:center; gap:var(--s2); }
+:root[data-board=care] .feeding-intro,:root[data-board=care] .feeding-flow,:root:not([data-board=care]) .care-intro { display:none; }
+:root[data-board=care] .care-section { margin-top:0; }
+:root[data-board=care] .care-heading { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); }
+@media (max-width:420px) { .care-heading { align-items:start; } }

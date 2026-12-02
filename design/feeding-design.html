@@ -165,6 +165,8 @@ svg { display:block; }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none !important; transition:none !important; } }
 @media print { .theme,.toast { display:none; } body { print-color-adjust:exact; } }
 </style>
+<link rel="stylesheet" href="care-design.css">
+<script>if (new URLSearchParams(location.search).get("board") === "care") document.documentElement.dataset.board = "care";</script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -175,6 +177,7 @@ svg { display:block; }
  <symbol id="bottle" viewBox="0 0 24 24"><path d="M10 7V5a2 2 0 1 1 4 0v2M8 7h8v3H8zM8 10a4 4 0 0 0-2 3.4V20a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-6.6a4 4 0 0 0-2-3.4M7 14h4m-4 3h4"/></symbol>
  <symbol id="diaper" viewBox="0 0 24 24"><path d="M4 5h16v8c0 3.8-3.6 7-8 7s-8-3.2-8-7V5Zm0 6c4 0 7 3.3 7 8m9-8c-4 0-7 3.3-7 8M4 8h4m8 0h4"/></symbol>
  <symbol id="drop" viewBox="0 0 24 24"><path d="M19 15a7 7 0 0 1-14 0c0-4 7-11 7-11s7 7 7 11Z"/><path d="M8.5 15.5a3.5 3.5 0 0 0 3 3"/></symbol>
+ <symbol id="drop-pair" viewBox="0 0 24 24"><path d="M14 14c0-3-5-8-5-8s-5 5-5 8a5 5 0 0 0 10 0Zm-1-5c1.2-2 3-4 3-4s5 5 5 8a5 5 0 0 1-5 5"/></symbol>
  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
  <symbol id="prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
  <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
@@ -190,11 +193,15 @@ svg { display:block; }
   <div class="wordmark"><span class="wordmark-icon"><svg class="icon"><use href="#sprout"/></svg></span>小芽手记</div>
   <button class="theme" id="theme" type="button" aria-pressed="false">切换夜间</button>
  </header>
- <div class="intro">
+ <div class="intro feeding-intro">
   <div><p class="kicker">ANDROID / V1 &nbsp;·&nbsp; 喂养与提醒</p><h1>一顿奶，<span>一条记录。</span></h1></div>
   <p class="intro-note">喂完顺手记，夜里抬眼看。<br>从上一次真实记录，算下次提醒。</p>
  </div>
- <div class="flow">
+ <div class="intro care-intro">
+  <div><p class="kicker">ANDROID / V1 &nbsp;·&nbsp; 日常记录</p><h1>睡了、换了、<span>吸了。</span></h1></div>
+  <p class="intro-note">醒来点一下，尿布选个类型。<br>吸出的奶和宝宝喝下的奶分开记。</p>
+ </div>
+ <div class="flow feeding-flow">
   <figure class="spec" id="home">
    <div class="screen-label"><span class="kicker">01 / 记录首页</span><span>一眼看到上次</span></div>
    <section class="device" aria-label="记录首页">
@@ -220,8 +227,8 @@ svg { display:block; }
       <div><b class="num"><span id="meal-count">4</span> <span>次</span></b><p>喂奶</p></div>
       <div><b class="num"><span id="minute-count">36</span> <span>分</span></b><p>亲喂</p></div>
       <div><b class="num"><span id="milk-count">180</span> <span>mL</span></b><p>瓶喂</p></div>
-      <div><b class="num">3 <span>次</span></b><p>换尿布</p></div>
-      <div><b class="num">2.5 <span>h</span></b><p>睡眠</p></div>
+      <div><b class="num"><span id="diaper-count">3</span> <span>次</span></b><p>换尿布</p></div>
+      <div><b class="num"><span id="sleep-hours">2.5</span> <span>h</span></b><p>睡眠</p></div>
      </div>
      <div class="timeline-head"><h3 class="section-title">记录时间线</h3><span class="sub" id="log-count">最近 3 条</span></div>
      <ul class="timeline" id="events">
@@ -233,9 +240,9 @@ svg { display:block; }
     </div>
     <footer class="footer"><div class="quick">
      <button class="primary" data-jump="feeding"><svg class="icon"><use href="#plus"/></svg>记喂奶</button>
-     <button data-msg="睡眠和尿布的录入不在这三屏设计稿内。"><svg class="icon"><use href="#moon"/></svg>睡眠</button>
-     <button data-msg="睡眠和尿布的录入不在这三屏设计稿内。"><svg class="icon"><use href="#diaper"/></svg>尿布</button>
-     <button data-msg="实际 App 中从这里直接记吸奶。"><svg class="icon"><use href="#drop"/></svg>吸奶</button>
+     <button id="sleep-shortcut" data-jump="sleep"><svg class="icon"><use href="#moon"/></svg><span>睡眠</span></button>
+     <button data-jump="diaper-record"><svg class="icon"><use href="#diaper"/></svg>尿布</button>
+     <button data-jump="pump"><svg class="icon"><use href="#drop"/></svg>吸奶</button>
     </div><div class="nav-line" aria-hidden="true"></div></footer>
    </section>
    <figcaption class="caption">最近一顿放在首屏；常用记录放在拇指够得着的位置。</figcaption>
@@ -323,7 +330,84 @@ svg { display:block; }
    <figcaption class="caption">旧提醒、新时间和触发记录都看得见。</figcaption>
   </figure>
  </div>
- <footer class="board-footer"><span class="kicker">小芽手记 / 界面设计 v0.1</span><span class="muted">高保真交互预览 · 示例数据 · 不发送系统通知</span></footer>
+ <section class="care-section" aria-labelledby="care-title">
+  <header class="care-heading"><h2 id="care-title">日常记录</h2><p>醒了就结束，换了就记，吸出的奶单独算。</p></header>
+  <div class="flow care-flow">
+   <figure class="spec" id="sleep">
+    <div class="screen-label"><span class="kicker">04 / 睡眠记录</span><span>一键开始或结束</span></div>
+    <form class="device" id="sleep-form" aria-labelledby="sleep-title">
+     <div class="status" aria-hidden="true"><span class="num">10:38</span><span class="status-end"><svg class="icon"><use href="#signal"/></svg><svg class="icon"><use href="#battery"/></svg></span></div>
+     <header class="app-header"><div class="header-left"><button type="button" class="btn-icon" data-jump="home" aria-label="返回记录首页"><svg class="icon"><use href="#back"/></svg></button><div><h2 id="sleep-title">记睡眠</h2><p class="sub">入睡和醒来，各记一次时间</p></div></div></header>
+     <div class="phone-content">
+      <div class="hero" id="sleep-hero">
+       <p class="small" id="sleep-state">正在睡</p><div class="care-digits num"><b id="sleep-timer">00:38:24</b></div><p class="small" id="sleep-hint">10:00 入睡 · 离开页面会继续计时</p>
+       <svg class="hero-art" viewBox="0 0 160 130" fill="none" aria-hidden="true"><path d="M121 91A34 34 0 0 1 88 43a32 32 0 1 0 33 48Z" fill="currentColor" opacity=".27"/><path d="M121 91A34 34 0 0 1 88 43a32 32 0 1 0 33 48Z" stroke="currentColor" opacity=".75"/><path d="M107 34h14m-7-7v14m18 20h8m-4-4v8M39 35h8m-4-4v8" stroke="currentColor" opacity=".8" stroke-linecap="round"/><path d="M24 115c39-10 69-10 112 0" stroke="currentColor" opacity=".4" stroke-dasharray="2 5"/></svg>
+      </div>
+      <section class="panel form-card" aria-label="记录方式">
+       <h3 class="section-title">记录方式</h3>
+       <div class="mode"><button type="button" id="sleep-live" aria-pressed="true">实时计时</button><button type="button" id="sleep-manual" aria-pressed="false">手动补记</button></div>
+       <p class="sub" id="sleep-mode-hint">手动补记上一次睡眠，不会中断当前计时。</p>
+       <div class="fields" id="sleep-time-fields" hidden>
+        <label><span>入睡时间</span><input id="sleep-from" type="datetime-local" required disabled></label>
+        <label><span>醒来时间</span><input id="sleep-to" type="datetime-local" required disabled></label>
+       </div>
+      </section>
+      <section class="panel care-summary"><span class="event-icon"><svg class="icon"><use href="#moon"/></svg></span><div><p class="sub">上一次睡眠</p><strong id="last-sleep">08:10 – 09:35 · 1 小时 25 分</strong></div></section>
+      <p class="status-note"><svg class="icon"><use href="#clock"/></svg>按间隔设提醒时，从最近一次醒来起算。</p>
+     </div>
+     <footer class="footer"><div class="save-bar"><button type="submit" class="primary" id="sleep-save">宝宝醒了</button><p id="sleep-feedback" aria-live="polite">点一下就结束计时并保存</p></div><div class="nav-line" aria-hidden="true"></div></footer>
+    </form>
+    <figcaption class="caption">计时中看得到已睡多久，醒来只需点一次。</figcaption>
+   </figure>
+   <figure class="spec" id="diaper-record">
+    <div class="screen-label"><span class="kicker">05 / 尿布记录</span><span>只选类型就能记</span></div>
+    <form class="device" id="diaper-form" aria-labelledby="diaper-title">
+     <div class="status" aria-hidden="true"><span class="num">10:38</span><span class="status-end"><svg class="icon"><use href="#signal"/></svg><svg class="icon"><use href="#battery"/></svg></span></div>
+     <header class="app-header"><div class="header-left"><button type="button" class="btn-icon" data-jump="home" aria-label="返回记录首页"><svg class="icon"><use href="#back"/></svg></button><div><h2 id="diaper-title">换尿布</h2><p class="sub">简单记，细节按需填</p></div></div></header>
+     <div class="phone-content">
+      <div class="hero warm-card">
+       <p class="small">距上次换尿布</p><div class="care-digits num"><b id="diaper-age">48</b><span id="diaper-age-unit">分钟</span></div><p class="small" id="last-diaper">09:50 · 尿 + 便</p>
+       <svg class="hero-art" viewBox="0 0 160 130" fill="none" aria-hidden="true"><path d="M60 49c22 5 47 5 70 0v32c0 15-17 29-35 29S60 96 60 81V49Z" stroke="currentColor" opacity=".65" stroke-width="1.5"/><path d="M60 59c20 7 47 7 70 0m-70 16c16 2 26 10 29 24m41-24c-16 2-26 10-29 24" stroke="currentColor" opacity=".6" stroke-width="1.5"/><path d="M70 71h8m34 0h8m-29 8 4 4 7-7M41 36h10m-5-5v10m82-14h8m-4-4v8" stroke="currentColor" stroke-linecap="round" opacity=".7"/><circle cx="50" cy="103" r="3" fill="currentColor" opacity=".4"/></svg>
+      </div>
+      <label class="panel field"><strong>更换时间</strong><input type="time" id="diaper-time" value="10:38" required></label>
+      <fieldset class="method-section"><legend><strong class="section-title">尿布里有什么？</strong> <span class="muted">必选</span></legend>
+       <div class="care-choice">
+        <button type="button" class="method" data-diaper="尿" aria-pressed="false"><svg class="icon"><use href="#drop"/></svg>尿<svg class="icon mark"><use href="#check"/></svg></button>
+        <button type="button" class="method" data-diaper="便" aria-pressed="false"><svg class="icon"><use href="#diaper"/></svg>便<svg class="icon mark"><use href="#check"/></svg></button>
+        <button type="button" class="method" data-diaper="尿 + 便" aria-pressed="true"><svg class="icon"><use href="#drop-pair"/></svg>都有<svg class="icon mark"><use href="#check"/></svg></button>
+       </div>
+      </fieldset>
+      <label class="panel note-wrap"><textarea class="form-note" id="diaper-note" rows="1" aria-label="备注（选填）" placeholder="添加备注（选填，如便便颜色）"></textarea></label>
+      <p class="status-note"><svg class="icon"><use href="#clock"/></svg>按间隔设提醒时，从最后一次更换起算。</p>
+     </div>
+     <footer class="footer"><div class="save-bar"><button type="submit" class="primary" id="diaper-save">保存尿布记录</button><p id="diaper-feedback" aria-live="polite">尿 + 便算 1 次更换</p></div><div class="nav-line" aria-hidden="true"></div></footer>
+    </form>
+    <figcaption class="caption">只选类型也能保存；尿和便都有，不拆成两次。</figcaption>
+   </figure>
+   <figure class="spec" id="pump">
+    <div class="screen-label"><span class="kicker">06 / 吸奶记录</span><span>吸出和喝下分开记</span></div>
+    <form class="device" id="pump-form" aria-labelledby="pump-title">
+     <div class="status" aria-hidden="true"><span class="num">10:38</span><span class="status-end"><svg class="icon"><use href="#signal"/></svg><svg class="icon"><use href="#battery"/></svg></span></div>
+     <header class="app-header"><div class="header-left"><button type="button" class="btn-icon" data-jump="home" aria-label="返回记录首页"><svg class="icon"><use href="#back"/></svg></button><div><h2 id="pump-title">记吸奶</h2><p class="sub">记录自己吸出的奶量</p></div></div></header>
+     <div class="phone-content">
+      <div class="hero soft-card">
+       <p class="small">上一次吸奶</p><div class="care-digits num"><b id="last-pump-time">09:00</b></div><p class="small" id="last-pump-detail">今天 · 吸出 90 mL</p>
+       <svg class="hero-art" viewBox="0 0 160 130" fill="none" aria-hidden="true"><path d="M102 30c-9 16-29 33-29 52a29 29 0 0 0 58 0c0-19-20-36-29-52Z" fill="currentColor" opacity=".13"/><path d="M102 30c-9 16-29 33-29 52a29 29 0 0 0 58 0c0-19-20-36-29-52Z" stroke="currentColor" opacity=".66" stroke-width="1.5"/><path d="M83 83c1 9 7 16 15 18m-37-62h10m-5-5v10m61-21h8m-4-4v8" stroke="currentColor" opacity=".75" stroke-linecap="round"/><path d="M40 112c17-10 35-9 49 0m-53 8c29-9 45-5 62 0" stroke="currentColor" opacity=".33"/></svg>
+      </div>
+      <section class="panel form-card" aria-label="吸奶详情">
+       <label class="field"><strong>实际吸奶时间</strong><input type="time" id="pump-time" value="10:38" required></label>
+       <label class="field"><span><strong>吸出奶量</strong><br><span class="sub">选填 · 不计入宝宝奶量</span></span><span><input type="number" class="num care-amount" id="pump-amount" value="80" min="1" inputmode="numeric" aria-label="吸出奶量（毫升，选填）"> mL</span></label>
+      </section>
+      <label class="panel note-wrap"><textarea class="form-note" id="pump-note" rows="1" aria-label="备注（选填）" placeholder="添加备注（选填）"></textarea></label>
+      <section class="panel care-summary" aria-label="对提醒的影响"><span class="event-icon"><svg class="icon"><use href="#bell"/></svg></span><div><p class="sub" id="pump-reminder-label">保存后的吸奶提醒</p><strong id="pump-reminder-preview">13:30 → 13:38</strong><p class="sub" id="pump-reminder-detail">按本次实际吸奶时间重新起算</p></div><button type="button" class="btn-icon" data-jump="reminders" aria-label="查看吸奶提醒设置"><svg class="icon"><use href="#next"/></svg></button></section>
+     </div>
+     <footer class="footer"><div class="save-bar"><button type="submit" class="primary" id="pump-save">保存吸奶记录</button><p id="pump-feedback" aria-live="polite">只记吸奶，不新增喂奶次数</p></div><div class="nav-line" aria-hidden="true"></div></footer>
+    </form>
+    <figcaption class="caption">保存前就能看到是否会改动下次吸奶提醒。</figcaption>
+   </figure>
+  </div>
+ </section>
+ <footer class="board-footer"><span class="kicker">小芽手记 / 界面设计 v0.2</span><span class="muted">高保真交互预览 · 示例数据 · 不发送系统通知</span></footer>
 </main>
 <div class="toast" role="status" id="notice" hidden></div>
 <script>
@@ -331,7 +415,8 @@ const $ = (id) => document.getElementById(id);
 const all = (selector) => [...document.querySelectorAll(selector)];
 const fmt = (m) => `${String(Math.floor((m % 1440) / 60)).padStart(2,'0')}:${String(m % 60).padStart(2,'0')}`;
 const toMinutes = (s) => s.split(':').reduce((total,part) => total * 60 + Number(part),0);
-let noticeTimer, dayOffset = 0, activeSide = null, started = 0, base = 630, previousBase = 540, manual = true, rolling = true, split = false;
+let noticeTimer, dayOffset = 0, activeSide = null, started = 0, manual = true, rolling = true, split = false;
+let reminderBase = {time:630, type:"亲喂"}, previousReminderBase = {time:540, type:"吸奶"};
 const elapsed = {left:0,right:0};
 const examples = [{time:630, n:12, b:30, f:40}];
 const method = Object.fromEntries(all('[data-method]').map((button) => [button.dataset.method,button]));
@@ -343,6 +428,9 @@ function toast(text) {
   noticeTimer = setTimeout(() => $('notice').hidden = true,3000);
 }
 function jump(id) {
+  if (document.documentElement.dataset.board === 'care' && ['home','reminders'].includes(id)) {
+    delete document.documentElement.dataset.board;
+  }
   const card = $(id), heading = card.querySelector('h2');
   card.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',block:'nearest'});
   heading.tabIndex = -1; heading.focus({preventScroll:true});
@@ -350,7 +438,6 @@ function jump(id) {
   device.classList.remove('spotlight'); void device.offsetWidth; device.classList.add('spotlight');
 }
 all('[data-jump]').forEach((b) => b.onclick = () => jump(b.dataset.jump));
-all('[data-msg]').forEach((b) => b.onclick = () => toast(b.dataset.msg));
 $('theme').onclick = () => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -409,17 +496,13 @@ function refreshHome() {
   $('meal-count').textContent = 3+examples.length;
   $('minute-count').textContent = examples.reduce((acc,e)=>acc+e.n,24);
   $('milk-count').textContent = examples.reduce((acc,e)=>acc+e.b+e.f,110);
-  $('log-count').textContent = `最近 ${2+examples.length} 条`;
   all('.extra-meal').forEach((node) => node.remove());
   for (const e of examples.filter((entry)=>!entry.original)) {
     const row = $('demo-meal').cloneNode(true); row.removeAttribute('id'); row.classList.add('extra-meal');
-    row.querySelector('strong').textContent=type(e); row.querySelector('p').textContent=desc(e); row.querySelector('time').textContent=fmt(e.time);
-    const age=638-e.time, hours=Math.floor(age/60);
-    row.querySelector('small').textContent=age===0?'刚刚':hours?`${hours} 小时 ${age%60} 分前`:`${age} 分钟前`;
-    const rows = all('#events li');
-    const next = rows.find((el) => toMinutes(el.querySelector('time').textContent) <= e.time);
-    $('events').insertBefore(row,next||null);
+    row.querySelector('strong').textContent=type(e); row.querySelector('p').textContent=desc(e);
+    insertEvent(row,e.time);
   }
+  updateLogCount();
 }
 examples[0].original = true;
 $('meal-form').onsubmit = (ev) => {
@@ -430,30 +513,37 @@ $('meal-form').onsubmit = (ev) => {
   stopSide(); tick(); save.disabled = true; save.setAttribute('aria-busy','true'); save.textContent = '正在保存…';
   setTimeout(() => {
     examples.unshift(entry); examples.sort((a,b)=>b.time-a.time);
-    if (entry.n && entry.time > base) { previousBase=base; base=entry.time; }
+    if (entry.n) advanceReminder(entry.time,'亲喂');
     dayOffset=0; samplingDate(); refreshHome(); updateReminder();
     save.removeAttribute('aria-busy'); save.textContent = '保存本次喂奶'; updateMeal(); jump('home'); toast('已添加 1 条喂奶记录（仅预览）');
   },260);
 };
-function updateReminder() {
+function advanceReminder(time,type) {
+  if (time > reminderBase.time) { previousReminderBase=reminderBase; reminderBase={time,type}; }
+}
+function intervalMinutes() {
   const hours = Number($('interval').value);
-  const valid = Number.isInteger(hours) && hours >= 1 && hours <= 24;
-  const fixedTime = $('fixed-time').value;
-  const next = rolling ? (valid ? base+hours*60 : null) : !fixedTime ? null : toMinutes(fixedTime)+(toMinutes(fixedTime)<638 ? 1440 : 0);
+  return Number.isInteger(hours) && hours >= 1 && hours <= 24 ? hours*60 : null;
+}
+function updateReminder() {
+  const interval = intervalMinutes(), fixedTime = $('fixed-time').value;
+  const next = rolling ? (interval === null ? null : reminderBase.time+interval) : !fixedTime ? null : toMinutes(fixedTime)+(toMinutes(fixedTime)<638 ? 1440 : 0);
   $('next-time').textContent = next === null ? '--:--' : fmt(next);
   $('reminder-label').textContent = next === null ? '请设置提醒时间' : `下次吸奶 · ${next >= 1440 ? '明天' : '今天'}`;
-  $('why').textContent = rolling ? '已根据亲喂重算' : '按固定计划提醒';
+  $('why').textContent = rolling ? `已根据${reminderBase.type}重算` : '按固定计划提醒';
   $('reason-card').hidden = !rolling; $('interval-row').hidden = !rolling; $('fixed-row').hidden = rolling;
   $('recalc-time').textContent = next === null ? '--:--' : fmt(next);
-  $('base-reason').textContent = `${fmt(base)} 亲喂，重新起算`;
-  $('previous-reason').textContent = `原计划（${fmt(previousBase)} ${previousBase===540?'吸奶':'亲喂'}）`;
-  $('old-time').textContent = valid ? fmt(previousBase+hours*60) : '--:--';
+  $('base-reason').textContent = `${fmt(reminderBase.time)} ${reminderBase.type}，重新起算`;
+  $('previous-reason').textContent = `原计划（${fmt(previousReminderBase.time)} ${previousReminderBase.type}）`;
+  $('old-time').textContent = interval === null ? '--:--' : fmt(previousReminderBase.time+interval);
   $('rule-copy').textContent = rolling ? '亲喂或吸奶后重新计时。仅瓶喂不影响吸奶提醒。' : '固定提醒不随喂奶、吸奶和补记改变。';
   $('save-reminder').disabled = next === null;
+  updatePumpPreview();
 }
 for (const [id,isRolling] of [['rolling',true],['fixed',false]]) $(id).onclick = () => { rolling=isRolling; pressed($('rolling'),rolling); pressed($('fixed'),!rolling); updateReminder(); };
 $('interval').oninput = $('fixed-time').oninput = updateReminder;
 $('save-reminder').onclick = () => toast('提醒设置已更新（预览不会发送通知）');
 </script>
+<script src="care-design.js"></script>
 </body>
 </html>

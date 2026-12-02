@@ -1,0 +1,125 @@
+package com.xiaoya.journal
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.util.UUID
+
+@Composable internal fun SleepScreen(store: LocalJournal, row: Entry?, day: LocalDate?, now: Long,
+    back: () -> Unit, remove: (() -> Unit)?, snackbar: SnackbarHostState, save: (Entry, Boolean) -> Unit, show: (String) -> Unit) {
+    val start = store.sleeping
+    val nextTime = initialTime(day, now)
+    var manual by rememberSaveable { mutableStateOf(row != null || (start == 0L && day != null && day != timeOf(now).toLocalDate())) }
+    var from by rememberSaveable { mutableLongStateOf(row?.time ?: nextTime - 30 * 60_000) }
+    var end by rememberSaveable { mutableLongStateOf(row?.end ?: nextTime) }
+    var note by rememberSaveable { mutableStateOf(row?.note.orEmpty()) }
+    val last = store.entries.latest(Kind.SLEEP)
+    val valid = !manual || (from < end && end <= now)
+    Screen(snackbar, header={Header(if(row==null) "记睡眠" else "编辑睡眠","入睡和醒来，各记一次时间",back,{RemoveAction(remove)})},footer={
+        PrimaryAction(if(manual) "保存睡眠记录" else if(start==0L) "宝宝睡了" else "宝宝醒了",valid) {
+            val actual = System.currentTimeMillis()
+            if (!manual && start == 0L) {
+                if (!store.beginSleep(actual)) show("无法开始计时，请重试")
+            } else {
+                val begin = if(manual) from else start
+                val finish = if(manual) end else actual
+                val overlap = store.entries.any { it.kind==Kind.SLEEP && it.id!=row?.id && it.time<finish && it.end>begin }
+                if (finish<=begin || finish>actual) show("请检查入睡和醒来时间")
+                else if (overlap || (manual && start!=0L && finish>start)) show("这段睡眠与已有记录或当前计时重叠")
+                else save(Entry(row?.id ?: UUID.randomUUID().toString(),Kind.SLEEP,begin,end=finish,note=note.trim()),!manual)
+            }
+        }
+        Hint(if(!valid) "醒来时间须晚于入睡，且不能晚于现在" else if(manual) "睡眠间隔从实际醒来时间起算"
+            else if(start==0L) "点一下开始计时" else "点一下结束计时并保存")
+    }) {
+        Hero(Kind.SLEEP,if(start==0L) "睡眠计时" else "正在睡",elapsedText(if(start==0L) 0 else ((now-start)/1000).coerceAtLeast(0)),
+            if(start==0L) "宝宝睡着时，点下方开始计时" else "${stamp(start)} 入睡 · 退出页面仍会计时",true)
+        if (row==null) Panel {
+            SectionTitle("记录方式")
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Choice("实时计时",!manual,Modifier.weight(1f)) { manual=false }
+                Choice("手动补记",manual,Modifier.weight(1f)) { manual=true }
+            }
+            Hint(if(manual) "填写实际入睡和醒来的日期与时间" else "手动补记不会中断当前计时")
+        }
+        if(manual) {
+            TimeRow("入睡时间",from,now) { from=it }
+            TimeRow("醒来时间",end,now) { end=it }
+        }
+        Notes(note) { note=it }
+        Panel { Hint("上一次睡眠"); SectionTitle(last?.let(::entryDetail) ?: "暂无记录") }
+    }
+}
+
+@Composable internal fun DiaperScreen(store: LocalJournal, row: Entry?, day: LocalDate?, now: Long,
+    back: () -> Unit, remove: (() -> Unit)?, snackbar: SnackbarHostState, save: (Entry) -> Unit) {
+    var time by rememberSaveable { mutableLongStateOf(row?.time ?: initialTime(day,now)) }
+    var type by rememberSaveable { mutableIntStateOf(row?.value ?: 0) }
+    var note by rememberSaveable { mutableStateOf(row?.note.orEmpty()) }
+    val last=store.entries.latest(Kind.DIAPER)
+    val age=last?.let { (now-it.time).coerceAtLeast(0)/60_000 }
+    Screen(snackbar,header={Header(if(row==null)"换尿布" else "编辑尿布记录","简单记，细节按需填",back,{RemoveAction(remove)})},footer={
+        PrimaryAction("保存尿布记录",type in 1..3 && time<=now) {
+            save(Entry(row?.id ?: UUID.randomUUID().toString(),Kind.DIAPER,time,value=type,note=note.trim()))
+        }
+        Hint(if(time>now) "更换时间不能晚于现在" else if(type==0) "先选择尿布类型" else "${diaperLabel(type)}算 1 次更换")
+    }) {
+        Hero(Kind.DIAPER,"距上次换尿布",when { age==null -> "暂无记录"; age<60 -> "$age"; else -> secondsText(age*60) },
+            last?.let { "${stamp(it.time)} · ${diaperLabel(it.value)}" } ?: "记录后就能在这里看到",unit=if(age!=null && age<60) "分钟" else "")
+        TimeRow("更换时间",time,now) {time=it}
+        SectionTitle("尿布里有什么？")
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            listOf("尿","便","都有").forEachIndexed { i,label -> Choice(label,type==i+1,Modifier.weight(1f).heightIn(min=72.dp)) { type=i+1 } }
+        }
+        Notes(note) { note=it }
+        Hint("间隔提醒从最后一次实际更换起算。")
+    }
+}
+
+@Composable internal fun PumpScreen(store: LocalJournal, row: Entry?, day: LocalDate?, now: Long,
+    back: () -> Unit, remove: (() -> Unit)?, snackbar: SnackbarHostState, save: (Entry) -> Unit, reminders: () -> Unit) {
+    val id = rememberSaveable { row?.id ?: UUID.randomUUID().toString() }
+    var time by rememberSaveable { mutableLongStateOf(row?.time ?: initialTime(day,now)) }
+    var amount by rememberSaveable { mutableStateOf(row?.value?.takeIf { it>0 }?.toString().orEmpty()) }
+    var note by rememberSaveable { mutableStateOf(row?.note.orEmpty()) }
+    val entry=Entry(id,Kind.PUMP,time,value=amount.toIntOrNull() ?: 0,note=note.trim())
+    val rule = store.rules.getValue(Kind.PUMP)
+    val before=store.next(Kind.PUMP,now)
+    val after=schedule(rule,Kind.PUMP,store.entries.filterNot { it.id==id } + entry,now,zone)
+    val last = store.entries.latest(Kind.PUMP)
+    Screen(snackbar,header={Header(if(row==null)"记吸奶" else "编辑吸奶","记录自己吸出的奶量",back,{RemoveAction(remove)})},footer={
+        PrimaryAction("保存吸奶记录",time<=now && (amount.isBlank() || entry.value in 1..2000)) { save(entry) }
+        Hint(if(time>now) "实际吸奶时间不能晚于现在" else if(amount.isNotBlank() && entry.value !in 1..2000) "奶量请输入 1–2000 mL" else "只记吸奶，不新增喂奶次数")
+    }) {
+        Hero(Kind.PUMP,"上一次吸奶",last?.let{clock(it.time)} ?: "暂无记录",last?.let { "${stamp(it.time)} · ${entryDetail(it)}" } ?: "吸出的奶和宝宝喝下的奶分开记")
+        TimeRow("实际吸奶时间",time,now) {time=it}
+        Panel { NumberInput("吸出奶量（选填）",amount,{amount=it},suffix="mL"); Hint("不计入宝宝奶量") }
+        Notes(note) { note=it }
+        Panel {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Hint("保存后的吸奶提醒")
+                    SectionTitle(when {
+                        rule.mode==Mode.OFF -> "未设置提醒"
+                        before.time==after.time -> if(after.time==0L) "等待起算记录" else "${stamp(after.time)} · 不变"
+                        after.state==Due.DUE -> "已到提醒时间"
+                        before.time==0L -> stamp(after.time)
+                        else -> "${stamp(before.time)} → ${stamp(after.time)}"
+                    })
+                    Hint(when {
+                        rule.mode==Mode.OFF -> "可在提醒设置中开启"
+                        rule.mode==Mode.FIXED -> "固定时刻不随记录变化"
+                        before.time==after.time -> "这条记录不改变最新起算时间"
+                        else -> "按最近一次实际亲喂或吸奶时间起算"
+                    })
+                }
+                TextButton(reminders,Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp),contentPadding=PaddingValues(4.dp)) { Text("设置") }
+            }
+        }
+    }
+}

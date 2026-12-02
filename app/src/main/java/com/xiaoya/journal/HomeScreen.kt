@@ -16,7 +16,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable internal fun HomeScreen(store: LocalJournal, day: LocalDate, today: LocalDate, zone: ZoneId, now: Long,
-    snackbar: SnackbarHostState, chooseDay: (LocalDate) -> Unit, open: (Kind, Entry?) -> Unit, reminders: () -> Unit) {
+    snackbar: SnackbarHostState, chooseDay: (LocalDate) -> Unit, open: (Kind, Entry?) -> Unit, settings: () -> Unit) {
     val context = LocalContext.current
     val data = store.entries
     val total = remember(data,day,zone) { totals(data,day,zone) }
@@ -24,48 +24,39 @@ import java.time.ZoneId
     val end = startOf(day.plusDays(1),zone)
     val rows = remember(data,start,end) { data.filter { it.overlaps(start,end) }.sortedByDescending(Entry::eventTime) }
     val last = remember(data) { data.latest(Kind.MEAL) }
-    var themeMenu by remember { mutableStateOf(false) }
-    val quickLabels = listOf("记喂奶", if (store.sleeping != 0L) "睡眠中" else "睡眠", "尿布", "吸奶")
     Screen(snackbar, header={
         Row(Modifier.fillMaxWidth().padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_sprout),null,Modifier.size(36.dp),tint=androidx.compose.ui.graphics.Color.Unspecified)
-            Header("宝宝日记","小芽手记",action={
-                TextButton(reminders,Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(8.dp)) { Text("提醒") }
-                Box {
-                    TextButton({ themeMenu=true },Modifier.heightIn(min=48.dp),contentPadding=PaddingValues(8.dp)) { Text("外观") }
-                    DropdownMenu(themeMenu,{themeMenu=false}) {
-                        listOf("跟随系统","日间","夜间").forEachIndexed { index,label ->
-                            DropdownMenuItem(text={Text(if(store.theme==index) "✓ $label" else label)},onClick={store.changeTheme(index);themeMenu=false})
-                        }
-                    }
+            Header("宝宝日记", "小芽手记", action = {
+                TextButton(settings, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) {
+                    LineIcon(R.drawable.ic_settings)
+                    Spacer(Modifier.width(4.dp))
+                    Text("设置")
                 }
             })
         }
     },footer={
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            Kind.entries.forEachIndexed { index,kind ->
-                val modifier=Modifier.weight(if(index==0) 1.4f else 1f).heightIn(min=52.dp)
-                if (index==0) Button({open(kind,null)},modifier,shape=controlShape,contentPadding=PaddingValues(4.dp)) { Text(quickLabels[index],maxLines=1) }
-                else TextButton({open(kind,null)},modifier,contentPadding=PaddingValues(4.dp)) { Text(quickLabels[index],maxLines=1) }
-            }
-        }
+        QuickRecordActions(sleeping = store.sleeping != 0L) { open(it, null) }
     }) {
         val age = last?.let { (now-it.time).coerceAtLeast(0)/60_000 }
         Hero(Kind.MEAL,"距上次喂奶",when { age==null -> "暂无记录"; age<60 -> age.toString(); else -> "${age/60} 小时 ${age%60} 分" },
             last?.let { "${stamp(it.time)} · ${mealTitle(it)}" } ?: "点「记喂奶」添加第一顿",true,if(age!=null && age<60) "分钟" else "")
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            TextButton({
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f).heightIn(min=48.dp).clickable(onClickLabel="选择记录日期") {
                 DatePickerDialog(context,{ _,y,m,d -> chooseDay(LocalDate.of(y,m+1,d)) },day.year,day.monthValue-1,day.dayOfMonth)
                     .apply { datePicker.maxDate=now }.show()
-            },Modifier.weight(1f).heightIn(min=48.dp),contentPadding=PaddingValues(0.dp)) {
-                Column(Modifier.fillMaxWidth()) {
-                    SectionTitle(if (day==today) "今天" else if (day==today.minusDays(1)) "昨天" else "历史记录")
-                    Hint("${day.monthValue} 月 ${day.dayOfMonth} 日 · 周${"一二三四五六日"[day.dayOfWeek.value-1]}")
-                }
+            }.padding(vertical=4.dp),verticalArrangement=Arrangement.Center) {
+                SectionTitle(when(day) { today -> "今天"; today.minusDays(1) -> "昨天"; else -> "历史记录" })
+                val year = if (day.year != today.year) "${day.year}年" else ""
+                Hint("$year${day.monthValue}月${day.dayOfMonth}日 · 周${"一二三四五六日"[day.dayOfWeek.value-1]}")
             }
-            OutlinedButton({chooseDay(day.minusDays(1))},Modifier.size(48.dp),shape=controlShape,contentPadding=PaddingValues(0.dp)) {Text("‹",fontSize=24.sp)}
-            Spacer(Modifier.width(4.dp))
-            OutlinedButton({chooseDay(day.plusDays(1))},Modifier.size(48.dp),enabled=day<today,shape=controlShape,contentPadding=PaddingValues(0.dp)) {Text("›",fontSize=24.sp)}
+            if (day < today) TextButton({chooseDay(today)}, contentPadding=PaddingValues(horizontal=4.dp)) { Text("回今天") }
+            OutlinedButton({chooseDay(day.minusDays(1))},Modifier.size(48.dp),shape=controlShape,contentPadding=PaddingValues(0.dp)) {
+                LineIcon(R.drawable.ic_previous, "前一天")
+            }
+            OutlinedButton({chooseDay(day.plusDays(1))},Modifier.size(48.dp),enabled=day<today,shape=controlShape,contentPadding=PaddingValues(0.dp)) {
+                LineIcon(R.drawable.ic_next, "后一天")
+            }
         }
         Panel {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
@@ -78,12 +69,9 @@ import java.time.ZoneId
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { SectionTitle("记录时间线"); Hint("${rows.size} 条") }
         if (rows.isEmpty()) Panel { Hint("这天还没有记录。") }
         rows.forEach { entry ->
-            Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable { open(entry.kind,entry) }.padding(vertical=8.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable { open(entry.kind, entry) }.padding(vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                val warm = entry.kind == Kind.DIAPER
-                Surface(shape=controlShape, color=if(warm) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer) {
-                    Box(Modifier.size(40.dp),contentAlignment=Alignment.Center) { Text(when(entry.kind){Kind.MEAL->"奶";Kind.SLEEP->"眠";Kind.DIAPER->"换";Kind.PUMP->"吸"}) }
-                }
+                IconBadge(entry.kind.iconRes, warm = entry.kind == Kind.DIAPER)
                 Column(Modifier.weight(1f)) {
                     Text(if(entry.kind==Kind.MEAL) mealTitle(entry) else entry.kind.label,fontWeight=FontWeight.Bold)
                     Hint(entryDetail(entry))

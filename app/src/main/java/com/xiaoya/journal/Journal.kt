@@ -3,6 +3,7 @@ package com.xiaoya.journal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 internal enum class Kind(val label: String) { MEAL("喂奶"), SLEEP("睡眠"), DIAPER("换尿布"), PUMP("吸奶") }
 internal enum class Mode { OFF, FIXED, INTERVAL }
@@ -49,7 +50,8 @@ internal fun schedule(rule: Rule, kind: Kind, entries: List<Entry>, now: Long, z
         val basis = anchor(entries.filter { it.eventTime <= now }, kind)
         val start = basis?.eventTime ?: rule.initial
         if (start == 0L) Schedule(Due.WAITING) else {
-            val whenDue = start + rule.minutes * 60_000L
+            val whenDue = Instant.ofEpochMilli(start + rule.minutes * 60_000L).atZone(zone)
+                .truncatedTo(ChronoUnit.MINUTES).toInstant().toEpochMilli()
             Schedule(if (whenDue > now) Due.UPCOMING else Due.DUE, whenDue, basis)
         }
     }

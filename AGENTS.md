@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Track work in the private GitHub repository's Issues. See [issue tracker conventions](docs/agents/issue-tracker.md).
+Track work in GitHub Issues. See [issue tracker conventions](docs/agents/issue-tracker.md).
 
 ### Triage labels
 

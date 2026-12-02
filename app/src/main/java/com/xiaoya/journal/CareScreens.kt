@@ -52,7 +52,12 @@ import java.util.UUID
             TimeRow("醒来时间",end,now) { end=it }
         }
         Notes(note) { note=it }
-        Panel { Hint("上一次睡眠"); SectionTitle(last?.let(::entryDetail) ?: "暂无记录") }
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconBadge(Kind.SLEEP.iconRes)
+                Column { Hint("上一次睡眠"); SectionTitle(last?.let(::entryDetail) ?: "暂无记录") }
+            }
+        }
     }
 }
 
@@ -74,10 +79,32 @@ import java.util.UUID
         TimeRow("更换时间",time,now) {time=it}
         SectionTitle("尿布里有什么？")
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            listOf("尿","便","都有").forEachIndexed { i,label -> Choice(label,type==i+1,Modifier.weight(1f).heightIn(min=72.dp)) { type=i+1 } }
+            listOf("尿" to R.drawable.ic_drop, "便" to R.drawable.ic_diaper, "都有" to R.drawable.ic_drop_pair)
+                .forEachIndexed { index, (label, icon) ->
+                    val selected = type == index + 1
+                    OutlinedButton(onClick = { type = index + 1 }, modifier = Modifier.weight(1f).heightIn(min = 72.dp),
+                        shape = controlShape, contentPadding = PaddingValues(4.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        ), border = androidx.compose.foundation.BorderStroke(1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LineIcon(icon)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (selected) LineIcon(R.drawable.ic_check, size = 14.dp)
+                                Text(label)
+                            }
+                        }
+                    }
+                }
         }
         Notes(note) { note=it }
-        Hint("间隔提醒从最后一次实际更换起算。")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LineIcon(R.drawable.ic_clock, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Hint("间隔提醒从最后一次实际更换起算。")
+        }
     }
 }
 
@@ -101,7 +128,9 @@ import java.util.UUID
         Panel { NumberInput("吸出奶量（选填）",amount,{amount=it},suffix="mL"); Hint("不计入宝宝奶量") }
         Notes(note) { note=it }
         Panel {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconBadge(R.drawable.ic_bell)
                 Column(Modifier.weight(1f)) {
                     Hint("保存后的吸奶提醒")
                     SectionTitle(when {
@@ -118,7 +147,7 @@ import java.util.UUID
                         else -> "按最近一次实际亲喂或吸奶时间起算"
                     })
                 }
-                TextButton(reminders,Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp),contentPadding=PaddingValues(4.dp)) { Text("设置") }
+                IconButton(onClick = reminders) { LineIcon(R.drawable.ic_next, "吸奶提醒设置") }
             }
         }
     }

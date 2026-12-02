@@ -4,7 +4,26 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose' version '2.2.21'
 }
 
+def signingVariables = ['XIAOYA_KEYSTORE', 'XIAOYA_STORE_PASSWORD', 'XIAOYA_KEY_ALIAS', 'XIAOYA_KEY_PASSWORD']
+def releaseKeys = signingVariables.collectEntries { [(it): providers.environmentVariable(it).orNull] }
+if (releaseKeys.values().any { it } && releaseKeys.values().any { !it }) {
+    throw new GradleException('Set all four XIAOYA signing environment variables')
+}
+
 android {
+    signingConfigs {
+        if (releaseKeys.values().every { it }) {
+            release {
+                storeFile rootProject.file(releaseKeys.XIAOYA_KEYSTORE)
+                storePassword releaseKeys.XIAOYA_STORE_PASSWORD
+                keyAlias releaseKeys.XIAOYA_KEY_ALIAS
+                keyPassword releaseKeys.XIAOYA_KEY_PASSWORD
+            }
+        }
+    }
+    buildTypes {
+        release { if (signingConfigs.findByName('release') != null) signingConfig signingConfigs.release }
+    }
     namespace 'com.xiaoya.journal'
     compileSdk 35
     buildToolsVersion '35.0.0'
@@ -12,10 +31,10 @@ android {
         applicationId 'com.xiaoya.journal'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 3
+        versionName '0.1.2'
     }
-    buildFeatures { compose true }
+    buildFeatures { compose true; buildConfig true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -30,5 +49,7 @@ dependencies {
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.core:core:1.15.0'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }

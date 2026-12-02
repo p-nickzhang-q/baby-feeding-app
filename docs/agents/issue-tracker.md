@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Use GitHub Issues in the private repository identified by `git remote -v` (`p-nickzhang-q/baby-feeding-app`). Use `gh` from the repository root.
+Use GitHub Issues in the repository identified by `git remote -v`. Use `gh` from the repository root. Keep personal records, credentials, and other private data out of issues.
 
 - Publish a spec or ticket with `gh issue create --title "..." --body-file ...`.
 - Read the ticket, its labels, and discussion with `gh issue view <number> --comments`.

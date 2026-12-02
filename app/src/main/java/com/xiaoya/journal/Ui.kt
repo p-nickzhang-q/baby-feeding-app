@@ -3,7 +3,6 @@ package com.xiaoya.journal
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,7 +62,11 @@ internal fun initialTime(day: LocalDate?, now: Long) = if (day == null || day ==
         border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface)) {
-        Text(if (selected) "✓ $label" else label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (selected) {
+            LineIcon(R.drawable.ic_check, size = 14.dp)
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 @Composable internal fun NumberInput(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String = "") {
@@ -76,7 +79,7 @@ internal fun initialTime(day: LocalDate?, now: Long) = if (day == null || day ==
 }
 @Composable internal fun Header(title: String, subtitle: String, back: (() -> Unit)? = null, action: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min=60.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (back != null) TextButton(back, Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentPadding = PaddingValues(0.dp)) { Text("‹",fontSize=30.sp) }
+        if (back != null) IconButton(onClick = back) { LineIcon(R.drawable.ic_back, "返回", size = 24.dp) }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
             Hint(subtitle)
@@ -84,26 +87,37 @@ internal fun initialTime(day: LocalDate?, now: Long) = if (day == null || day ==
         action()
     }
 }
-@Composable internal fun Screen(snackbar: SnackbarHostState, header: @Composable () -> Unit, footer: @Composable ColumnScope.() -> Unit,
+@Composable internal fun Screen(snackbar: SnackbarHostState, header: @Composable () -> Unit,
+                                footer: (@Composable ColumnScope.() -> Unit)? = null,
                                 body: @Composable ColumnScope.() -> Unit) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-                Column(Modifier.navigationBarsPadding().imePadding().fillMaxWidth().padding(horizontal=16.dp, vertical=8.dp),
+            if (footer != null) Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .navigationBarsPadding().imePadding().padding(horizontal=16.dp, vertical=8.dp),
                     verticalArrangement=Arrangement.spacedBy(4.dp), horizontalAlignment=Alignment.CenterHorizontally, content=footer)
             }
         }) { inset ->
-        Column(Modifier.padding(inset).consumeWindowInsets(inset).fillMaxSize()) {
+        Column(Modifier.padding(inset).consumeWindowInsets(inset)
+            .then(if (footer == null) Modifier.navigationBarsPadding() else Modifier).fillMaxSize()) {
             header()
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp).padding(bottom=12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp), content = body)
         }
     }
 }
-@Composable internal fun TimeRow(label: String, value: Long, max: Long?, onPick: (Long) -> Unit) {
+internal fun dayName(day: LocalDate, today: LocalDate) = when (day) {
+    today -> "今天"
+    today.minusDays(1) -> "昨天"
+    else -> "${day.monthValue}月${day.dayOfMonth}日"
+}
+
+@Composable internal fun TimeRow(label: String, value: Long, max: Long?, showDayName: Boolean = false, onPick: (Long) -> Unit) {
     val context = LocalContext.current
     val at = timeOf(value)
+    val day = at.toLocalDate()
+    val today = max?.let { timeOf(it).toLocalDate() } ?: LocalDate.now(zone)
     Panel {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -113,7 +127,15 @@ internal fun initialTime(day: LocalDate?, now: Long) = if (day == null || day ==
                     TimePickerDialog(context, { _, h, min -> onPick(selected.atTime(h,min).atZone(zone).toInstant().toEpochMilli()) },
                         at.hour, at.minute, true).show()
                 },at.year,at.monthValue-1,at.dayOfMonth).apply { if (max != null) datePicker.maxDate=max }.show()
-            }, Modifier.heightIn(min=48.dp), shape = controlShape, contentPadding = PaddingValues(horizontal=12.dp)) { Text(stamp(value)) }
+            }, Modifier.heightIn(min=48.dp), shape = controlShape, contentPadding = PaddingValues(horizontal=12.dp, vertical=4.dp)) {
+                if (showDayName) Column(horizontalAlignment = Alignment.End) {
+                    Text("${dayName(day, today)} · ${clock(value)}")
+                    if (day == today || day == today.minusDays(1)) Hint("${day.monthValue}月${day.dayOfMonth}日")
+                    else if (day.year != today.year) Hint("${day.year}年")
+                } else Text(stamp(value))
+                Spacer(Modifier.width(8.dp))
+                LineIcon(R.drawable.ic_clock, size = 16.dp)
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.xiaoya.journal
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -9,6 +10,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +65,10 @@ import java.time.ZoneId
         if (basis != null) Panel {
             SectionTitle("提醒从哪里起算？")
             val event = when (basis.kind) { Kind.MEAL -> if(kind == Kind.PUMP) "亲喂" else "喂奶"; Kind.SLEEP -> "醒来"; else -> basis.kind.label }
-            Text("${stamp(basis.eventTime)} $event + ${draft.minutes} 分钟")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LineIcon(R.drawable.ic_clock, tint = MaterialTheme.colorScheme.primary)
+                Text("${stamp(basis.eventTime)} $event + ${draft.minutes} 分钟")
+            }
         }
         Panel {
             SectionTitle("提醒规则")
@@ -91,6 +97,7 @@ import java.time.ZoneId
                     Kind.MEAL -> "从最近一顿喂奶的实际时间起算。"
                     Kind.DIAPER -> "从最近一次实际更换时间起算。"
                 })
+                Hint("提醒时间对齐到显示分钟的 00 秒，原始记录时间不变。")
                 if (!intervalValid) Hint("请输入 1–1440 分钟。")
                 if (basis == null) {
                     if (initial == 0L) TextButton({ initial=System.currentTimeMillis() }) { Text("没有历史记录，从现在起算") }
@@ -124,5 +131,79 @@ import java.time.ZoneId
                 }) { Text("开启精确闹钟权限") }
             } else if (!exact) Hint("普通提醒可能受系统省电影响而延迟。")
         }
+        BackgroundReminderGuide()
     }
+}
+
+@Composable private fun BackgroundReminderGuide() {
+    val context = LocalContext.current
+    val isVivo = remember {
+        listOf(Build.MANUFACTURER, Build.BRAND).any { it.equals("vivo", true) || it.equals("iqoo", true) }
+    }
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
+    fun openSettings(intent: Intent, fallback: String) {
+        settingsError = try {
+            context.startActivity(intent)
+            null
+        } catch (_: ActivityNotFoundException) {
+            fallback
+        } catch (_: SecurityException) {
+            fallback
+        }
+    }
+    OutlinedCard(
+        onClick = { settingsError = null; showGuide = true },
+        modifier = Modifier.fillMaxWidth(), shape = cardShape,
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconBadge(R.drawable.ic_info)
+            Column(Modifier.weight(1f)) {
+                SectionTitle("后台提醒设置")
+                Hint("退出后没收到通知？检查手机的后台运行设置。")
+            }
+            LineIcon(R.drawable.ic_next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (showGuide) AlertDialog(
+        onDismissRequest = { showGuide = false },
+        title = { Text("后台提醒设置") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (isVivo) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SectionTitle("1. 允许后台运行")
+                        Hint("找到「小芽手记」，选择「允许后台高耗电」或「允许后台运行」。")
+                        OutlinedButton(onClick = {
+                            openSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                                "无法直达。请在手机设置中搜索「后台耗电管理」。")
+                        }, modifier = Modifier.heightIn(min = 48.dp), shape = controlShape) { Text("打开后台耗电管理") }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SectionTitle("2. 开启自启动")
+                        Hint("如果列表里有「小芽手记」，打开它的开关。")
+                        OutlinedButton(onClick = {
+                            openSettings(Intent("com.iqoo.secure.BGSTARTUPMANAGER").setPackage("com.vivo.permissionmanager"),
+                                "无法直达。请在手机设置或 i 管家的权限管理中查找「自启动」。")
+                        }, modifier = Modifier.heightIn(min = 48.dp), shape = controlShape) { Text("打开自启动管理") }
+                    }
+                } else {
+                    Hint("在「小芽手记」的应用信息中找到「电池」或「耗电管理」。如果后台用电被限制，可改为允许后台运行；有「自启动」选项的手机也可以开启。")
+                    OutlinedButton(onClick = {
+                        openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)),
+                            "无法打开应用信息。请在手机设置的应用管理中查找「小芽手记」。")
+                    }, modifier = Modifier.heightIn(min = 48.dp), shape = controlShape) { Text("打开应用信息") }
+                }
+                settingsError?.let { Hint(it) }
+                Hint("选项名称随系统版本而异，允许后台运行可能增加耗电。")
+                Hint("这些设置不能保证划掉最近任务后仍会提醒。建议用返回键或回到桌面退出；如果 App 被系统停止，需重新打开才能恢复提醒。")
+            }
+        },
+        confirmButton = {
+            TextButton({ showGuide = false }, Modifier.heightIn(min = 48.dp)) { Text("关闭") }
+        }
+    )
 }

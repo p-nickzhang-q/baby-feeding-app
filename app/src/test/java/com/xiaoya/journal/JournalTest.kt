@@ -35,6 +35,24 @@ class JournalTest {
         assertEquals(at("01T14:05"), schedule(interval, Kind.PUMP, listOf(meal, latestPump, pump), now, zone).time)
     }
 
+    @Test fun intervalRemindersStartAtTheDisplayedMinuteForEveryKind() {
+        val recordTime = at("01T10:26:51.018")
+        val due = at("01T12:52")
+        val rule = Rule(Mode.INTERVAL, minutes = 146)
+        for (kind in Kind.entries) {
+            val entry = if (kind == Kind.SLEEP) Entry("record", kind, recordTime - 60_000, end = recordTime)
+                else Entry("record", kind, recordTime)
+            assertEquals(Schedule(Due.UPCOMING, due, entry), schedule(rule, kind, listOf(entry), due - 1, zone))
+            assertEquals(Schedule(Due.DUE, due, entry), schedule(rule, kind, listOf(entry), due, zone))
+        }
+    }
+
+    @Test fun intervalFromAnInitialTimeAlignsAcrossMidnight() {
+        val initial = at("01T23:59:59.999")
+        val rule = Rule(Mode.INTERVAL, minutes = 1, initial = initial)
+        assertEquals(Schedule(Due.UPCOMING, at("02T00:00")), schedule(rule, Kind.MEAL, emptyList(), initial, zone))
+    }
+
     @Test fun missingOrOverdueRecordsDoNotCreateAnUpcomingReminder() {
         val now = at("01T15:00")
         assertEquals(Due.WAITING, schedule(interval, Kind.PUMP, listOf(bottle), now, zone).state)

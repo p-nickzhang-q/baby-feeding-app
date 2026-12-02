@@ -9,7 +9,6 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
 import java.util.UUID
 
 private val timerSaver = listSaver<NursingTimer, Long>(
@@ -17,9 +16,10 @@ private val timerSaver = listSaver<NursingTimer, Long>(
     restore = { NursingTimer(it[0], it[1], it[2].toInt(), it[3]) },
 )
 
-@Composable internal fun MealScreen(row: Entry?, day: LocalDate?, now: Long, back: () -> Unit,
+@Composable internal fun MealScreen(row: Entry?, now: Long, back: () -> Unit,
     remove: (() -> Unit)?, snackbar: SnackbarHostState, save: (Entry) -> Unit) {
-    var time by rememberSaveable { mutableLongStateOf(row?.time ?: initialTime(day, now)) }
+    var recordedTime by rememberSaveable { mutableStateOf(row?.time) }
+    val time = recordedTime ?: now
     var note by rememberSaveable { mutableStateOf(row?.note.orEmpty()) }
     var nurse by rememberSaveable { mutableStateOf((row?.nursing ?: 0) > 0) }
     var bottle by rememberSaveable { mutableStateOf((row?.breast ?: 0) > 0) }
@@ -50,7 +50,7 @@ private val timerSaver = listSaver<NursingTimer, Long>(
             val latest = SystemClock.elapsedRealtime()
             val l = if(nurse && automatic) timer.seconds(1,latest) else left
             val r = if(nurse && automatic) timer.seconds(2,latest) else right
-            save(Entry(row?.id ?: UUID.randomUUID().toString(),Kind.MEAL,time,nursing=if(nurse && automatic) l+r else duration,
+            save(Entry(row?.id ?: UUID.randomUUID().toString(),Kind.MEAL,recordedTime ?: System.currentTimeMillis(),nursing=if(nurse && automatic) l+r else duration,
                 left=l,right=r,breast=breast,formula=powder,note=note.trim()))
         }
         Hint(when {
@@ -60,7 +60,7 @@ private val timerSaver = listSaver<NursingTimer, Long>(
                 (breast+powder).takeIf { it>0 }?.let { "$it mL 瓶喂" }).joinToString(" · ")
         })
     }) {
-        TimeRow("喂奶时间",time,now) { time=it }
+        TimeRow("喂奶时间",time,now,showDayName=true) { recordedTime=it }
         SectionTitle("喂养方式 · 可多选")
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Choice("亲喂",nurse,Modifier.weight(1f)) { nurse=!nurse; if(!nurse) pause() }
@@ -82,7 +82,7 @@ private val timerSaver = listSaver<NursingTimer, Long>(
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     (1..2).forEach { side ->
                         Choice("${if(side==1) "左" else "右"} ${elapsedText(timer.seconds(side,tick))}",timer.side==side,Modifier.weight(1f)) {
-                            if (row==null && timer.leftMs+timer.rightMs==0L && timer.side==0 && timeOf(time).toLocalDate()==timeOf(now).toLocalDate()) time=System.currentTimeMillis()
+                            if (recordedTime == null) recordedTime = System.currentTimeMillis()
                             timer=timer.toggle(side,SystemClock.elapsedRealtime())
                         }
                     }

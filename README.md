@@ -12,6 +12,20 @@ Kotlin + Jetpack Compose（Material 3）实现的 Android 育儿记录 App。数
 
 从 [GitHub Releases](https://github.com/p-nickzhang-q/baby-feeding-app/releases/latest) 下载 `xiaoya-journal.apk`。如果手机上装的是调试版且已有记录，请勿直接卸载；正式版使用不同的签名，需要先备份并迁移记录。
 
+## 功能截图
+
+以下截图来自 Android 真机上的 `v0.1.2` 正式版，记录和提醒时间均为演示示例，不是护理建议。
+
+| 首页时间线 | 记喂奶 | 提醒设置 |
+| :---: | :---: | :---: |
+| ![首页：当日汇总、记录时间线和四个快捷入口](docs/screenshots/timeline.png) | ![喂奶表单：同一顿记录母乳瓶喂 60 mL 和奶粉 30 mL](docs/screenshots/feeding.png) | ![吸奶提醒：按上一次吸奶时间预览下次提醒](docs/screenshots/reminders.png) |
+| 按天查看记录和汇总，点时间线里的记录可编辑或删除。 | 亲喂、母乳瓶喂和奶粉可记在同一顿，示例合计 90 mL。 | 四类事项可分别设为固定时刻或按记录间隔提醒，保存前可预览下次提醒。 |
+
+| 记睡眠 | 换尿布 | 记吸奶 |
+| :---: | :---: | :---: |
+| ![睡眠表单：补记入睡和醒来时间](docs/screenshots/sleep.png) | ![尿布表单：选择尿、便或都有](docs/screenshots/diaper.png) | ![吸奶表单：单独记录吸出 75 mL](docs/screenshots/pumping.png) |
+| 可实时计时，也可补记实际入睡和醒来的时间。 | 选「尿」「便」或「都有」，也可补记时间和备注。 | 吸出的奶量单独记录，不计入宝宝喝下的奶量。 |
+
 ## 构建
 
 需要 JDK 17、Android SDK 35 和 Build Tools 35.0.0。支持 Android 8.0（API 26）及以上。用 Android Studio 打开仓库根目录，或设置 `ANDROID_HOME` 后执行：

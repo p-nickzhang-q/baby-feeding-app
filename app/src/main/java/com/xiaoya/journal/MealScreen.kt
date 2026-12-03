@@ -60,7 +60,7 @@ private val timerSaver = listSaver<NursingTimer, Long>(
                 (breast+powder).takeIf { it>0 }?.let { "$it mL 瓶喂" }).joinToString(" · ")
         })
     }) {
-        TimeRow("喂奶时间",time,now,showDayName=true) { recordedTime=it }
+        TimeRow("喂奶时间", time, now) { recordedTime = it }
         SectionTitle("喂养方式 · 可多选")
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Choice("亲喂",nurse,Modifier.weight(1f)) { nurse=!nurse; if(!nurse) pause() }
@@ -100,7 +100,7 @@ private val timerSaver = listSaver<NursingTimer, Long>(
             }
         }
         if(bottle || formula) Panel {
-            SectionTitle("实际喝下的量")
+            SectionTitle("剂量")
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 if(bottle) NumberInput("母乳瓶喂",breastText,{breastText=it},Modifier.weight(1f),"mL")
                 if(formula) NumberInput("奶粉",formulaText,{formulaText=it},Modifier.weight(1f),"mL")

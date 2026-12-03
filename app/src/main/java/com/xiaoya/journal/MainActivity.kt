@@ -55,33 +55,39 @@ class MainActivity : ComponentActivity() {
         var page by rememberSaveable { mutableStateOf("home") }
         var selectedDay by rememberSaveable { mutableStateOf<String?>(null) }
         var entryId by rememberSaveable { mutableStateOf<String?>(null) }
-        var reminderKind by rememberSaveable { mutableStateOf(Kind.PUMP.name) }
+        var reminderKind by rememberSaveable { mutableStateOf(Kind.MEAL.name) }
         var fromPump by rememberSaveable { mutableStateOf(false) }
         val drafts = rememberSaveableStateHolder()
         var formVersion by rememberSaveable { mutableIntStateOf(0) }
         val formKey = "record_$formVersion"
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
+        val sharingStatus = remember { SharingUiState() }
+        RunJournalSharing(store, sharingStatus, page !in setOf("home", "sharing")) {
+            Reminders.sync(this, store)
+        }
         val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val day = selectedDay?.let(LocalDate::parse)?.coerceAtMost(today) ?: today
         fun show(message: String) { scope.launch { snackbar.showSnackbar(message) } }
         fun home() { drafts.removeState(formKey); page = "home"; entryId = null; fromPump = false }
         fun open(kind: Kind, row: Entry? = null) {
+            if (row != null && store.sharing?.conflicts?.containsKey(row.id) == true) { page = "sharing"; return }
             drafts.removeState(formKey); formVersion++; entryId = row?.id; page = kind.name; fromPump = false
         }
         fun back() {
             when (page) {
                 "reminders" -> {
-                    page = if (fromPump) Kind.PUMP.name else "settings"
+                    page = if (fromPump) Kind.PUMP.name else "home"
                     fromPump = false
                 }
-                "updates" -> page = "settings"
+                "updates", "sharing" -> page = "settings"
+                "feishu" -> page = "sharing"
                 else -> home()
             }
         }
         fun save(entry: Entry, finishSleep: Boolean) {
-            if (!store.put(entry, finishSleep)) { show("保存失败，请重试"); return }
+            if (!runCatching { store.put(entry, finishSleep) }.getOrDefault(false)) { show("保存失败，请重试"); return }
             Reminders.sync(this, store)
             selectedDay = Instant.ofEpochMilli(entry.eventTime).atZone(zone).toLocalDate().takeUnless { it == today }?.toString()
             home(); show("已保存${entry.kind.label}记录")
@@ -98,33 +104,43 @@ class MainActivity : ComponentActivity() {
             val row = store.entries.find { it.id == entryId }
             val delete: (() -> Unit)? = row?.let { item ->
                 {
-                    if (store.delete(item)) { Reminders.sync(this, store); home(); show("已删除记录") }
+                    if (runCatching { store.delete(item) }.getOrDefault(false)) { Reminders.sync(this, store); home(); show("已删除记录") }
                     else show("删除失败，请重试")
                 }
             }
-            key(page, entryId) {
-                when (page) {
-                    "home" -> HomeScreen(store, day, today, zone, now, snackbar,
-                        { selectedDay = it.takeUnless { d -> d == today }?.toString() }, ::open,
-                        { page = "settings" })
-                    "settings" -> SettingsScreen(store.theme, store::changeTheme, {
-                        reminderKind = Kind.PUMP.name
-                        fromPump = false
-                        page = "reminders"
-                    }, { page = "updates" }, ::back, snackbar)
-                    "updates" -> UpdateScreen(::back, snackbar)
-                    "reminders" -> ReminderScreen(store, Kind.valueOf(reminderKind), { reminderKind = it.name }, now, zone,
-                        refresh, ::back, snackbar, { kind, rule ->
-                            if (store.putRule(kind, rule)) { Reminders.sync(this, store); show("已保存提醒设置") }
-                            else show("保存失败，请重试")
-                        })
-                    Kind.MEAL.name -> MealScreen(row, now, ::back, delete, snackbar, { save(it, false) })
-                    Kind.SLEEP.name -> SleepScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, ::save, ::show)
-                    Kind.DIAPER.name -> DiaperScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, { save(it, false) })
-                    Kind.PUMP.name -> drafts.SaveableStateProvider(formKey) {
-                        PumpScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, { save(it, false) }, {
-                            reminderKind = Kind.PUMP.name; fromPump = true; page = "reminders"
-                        })
+            val sharedRecord = row != null && store.sharing?.heads?.containsKey(row.id) == true
+            CompositionLocalProvider(LocalSharedRecord provides sharedRecord) {
+                key(page, entryId) {
+                    when (page) {
+                        "home" -> HomeScreen(store, day, today, zone, now, snackbar,
+                            { selectedDay = it.takeUnless { d -> d == today }?.toString() }, ::open,
+                            reminders = { fromPump = false; page = "reminders" }, settings = { page = "settings" },
+                            sharing = store.sharing?.let { { page = "sharing" } },
+                            sharingLabel = store.sharing?.let { shared -> when {
+                                shared.conflicts.isNotEmpty() -> "${shared.conflicts.size} 条共享冲突"
+                                store.sharingPaused -> "共享已暂停"
+                                shared.pending.isNotEmpty() -> "${shared.pending.size} 项待同步"
+                                else -> sharingTitle
+                            } })
+                        "settings" -> SettingsScreen(store.theme, store::changeTheme, { page = "updates" },
+                            { page = "sharing" }, ::back, snackbar)
+                        "sharing" -> JournalSharingScreen(store, sharingStatus, ::back,
+                            { page = "feishu" }, { Reminders.sync(this, store) }, snackbar)
+                        "feishu" -> FeishuConnectionScreen(::back, snackbar, store.sharing?.target)
+                        "updates" -> UpdateScreen(::back, snackbar)
+                        "reminders" -> ReminderScreen(store, Kind.valueOf(reminderKind), { reminderKind = it.name }, now, zone,
+                            refresh, ::back, snackbar, { kind, rule ->
+                                if (store.putRule(kind, rule)) { Reminders.sync(this, store); show("已保存提醒设置") }
+                                else show("保存失败，请重试")
+                            })
+                        Kind.MEAL.name -> MealScreen(row, now, ::back, delete, snackbar, { save(it, false) })
+                        Kind.SLEEP.name -> SleepScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, ::save, ::show)
+                        Kind.DIAPER.name -> DiaperScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, { save(it, false) })
+                        Kind.PUMP.name -> drafts.SaveableStateProvider(formKey) {
+                            PumpScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, { save(it, false) }, {
+                                reminderKind = Kind.PUMP.name; fromPump = true; page = "reminders"
+                            })
+                        }
                     }
                 }
             }

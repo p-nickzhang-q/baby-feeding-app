@@ -3,6 +3,7 @@ package com.xiaoya.journal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
 internal enum class Kind(val label: String) { MEAL("喂奶"), SLEEP("睡眠"), DIAPER("换尿布"), PUMP("吸奶") }
@@ -20,6 +21,21 @@ internal data class Totals(val meals: Int, val nursing: Long, val breast: Int, v
 internal data class Rule(val mode: Mode = Mode.OFF, val minutes: Int = 180, val fixedMinute: Int = 1260,
                          val weekdays: Int = 127, val initial: Long = 0, val exact: Boolean = false)
 internal data class Schedule(val state: Due, val time: Long = 0, val basis: Entry? = null)
+
+internal fun recordOnDate(time: Long, date: LocalDate, zone: ZoneId): Long {
+    val at = Instant.ofEpochMilli(time).atZone(zone)
+    return ZonedDateTime.ofLocal(date.atTime(at.toLocalTime()), zone, at.offset).toInstant().toEpochMilli()
+}
+
+internal fun recordAtTime(time: Long, hour: Int, minute: Int, zone: ZoneId): Long {
+    val at = Instant.ofEpochMilli(time).atZone(zone)
+    return ZonedDateTime.ofLocal(at.toLocalDate().atTime(hour, minute), zone, at.offset).toInstant().toEpochMilli()
+}
+
+internal fun sleepSummary(seconds: Long): String {
+    val minutes = seconds / 60
+    return if (minutes < 60) "$minutes 分" else "${minutes / 60} 小时 ${minutes % 60} 分"
+}
 
 internal fun startOf(day: LocalDate, zone: ZoneId) = day.atStartOfDay(zone).toInstant().toEpochMilli()
 internal fun Entry.overlaps(start: Long, end: Long) = if (kind == Kind.SLEEP) time < end && this.end > start else time in start until end

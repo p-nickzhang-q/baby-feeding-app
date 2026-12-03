@@ -113,37 +113,46 @@ internal fun dayName(day: LocalDate, today: LocalDate) = when (day) {
     else -> "${day.monthValue}月${day.dayOfMonth}日"
 }
 
-@Composable internal fun TimeRow(label: String, value: Long, max: Long?, showDayName: Boolean = false, onPick: (Long) -> Unit) {
+@Composable internal fun TimeRow(label: String, value: Long, max: Long, onPick: (Long) -> Unit) {
     val context = LocalContext.current
-    val at = timeOf(value)
+    val zone = ZoneId.systemDefault()
+    val at = timeOf(value, zone)
     val day = at.toLocalDate()
-    val today = max?.let { timeOf(it).toLocalDate() } ?: LocalDate.now(zone)
+    val today = timeOf(max, zone).toLocalDate()
+    val dateLabel = if (day.year == today.year || day == today.minusDays(1)) dayName(day, today)
+        else "${day.year}年${day.monthValue}月${day.dayOfMonth}日"
     Panel {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(label, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                TextButton({
+                    DatePickerDialog(context, { _, y, m, d -> onPick(recordOnDate(value, LocalDate.of(y, m + 1, d), zone)) },
+                        at.year, at.monthValue - 1, at.dayOfMonth).apply { datePicker.maxDate = max }.show()
+                }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    Text("$dateLabel · 改日期")
+                }
+            }
             OutlinedButton({
-                DatePickerDialog(context, { _, y, m, d ->
-                    val selected = LocalDate.of(y,m+1,d)
-                    TimePickerDialog(context, { _, h, min -> onPick(selected.atTime(h,min).atZone(zone).toInstant().toEpochMilli()) },
-                        at.hour, at.minute, true).show()
-                },at.year,at.monthValue-1,at.dayOfMonth).apply { if (max != null) datePicker.maxDate=max }.show()
-            }, Modifier.heightIn(min=48.dp), shape = controlShape, contentPadding = PaddingValues(horizontal=12.dp, vertical=4.dp)) {
-                if (showDayName) Column(horizontalAlignment = Alignment.End) {
-                    Text("${dayName(day, today)} · ${clock(value)}")
-                    if (day == today || day == today.minusDays(1)) Hint("${day.monthValue}月${day.dayOfMonth}日")
-                    else if (day.year != today.year) Hint("${day.year}年")
-                } else Text(stamp(value))
+                TimePickerDialog(context, { _, h, min -> onPick(recordAtTime(value, h, min, zone)) },
+                    at.hour, at.minute, true).show()
+            }, Modifier.heightIn(min = 48.dp), shape = controlShape, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                Text(clock(value))
                 Spacer(Modifier.width(8.dp))
-                LineIcon(R.drawable.ic_clock, size = 16.dp)
+                LineIcon(R.drawable.ic_clock, "改时间", size = 16.dp)
             }
         }
     }
 }
+internal val LocalSharedRecord = staticCompositionLocalOf { false }
+
 @Composable internal fun RemoveAction(remove: (() -> Unit)?) {
     if (remove == null) return
     var confirm by remember { mutableStateOf(false) }
     TextButton({ confirm=true }, Modifier.heightIn(min=48.dp)) { Text("删除",color=MaterialTheme.colorScheme.error) }
-    if (confirm) AlertDialog(onDismissRequest={confirm=false}, title={Text("删除这条记录？")}, text={Text("删除后无法恢复，相关间隔提醒会重新计算。")},
+    val shared = LocalSharedRecord.current
+    if (confirm) AlertDialog(onDismissRequest={confirm=false}, title={Text("删除这条记录？")}, text={Text(
+        if (shared) "会从共享时间线移除，飞书仍保留历史版本。相关间隔提醒会重新计算。"
+        else "删除后无法恢复，相关间隔提醒会重新计算。") },
         confirmButton={TextButton({confirm=false; remove()}){Text("确认删除")}}, dismissButton={TextButton({confirm=false}){Text("取消")}})
 }
 @Composable internal fun Hero(kind: Kind, label: String, value: String, detail: String, strong: Boolean = false, unit: String = "") {

@@ -3,44 +3,52 @@ package com.xiaoya.journal
 import android.app.DatePickerDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable internal fun HomeScreen(store: LocalJournal, day: LocalDate, today: LocalDate, zone: ZoneId, now: Long,
-    snackbar: SnackbarHostState, chooseDay: (LocalDate) -> Unit, open: (Kind, Entry?) -> Unit, settings: () -> Unit) {
+    snackbar: SnackbarHostState, chooseDay: (LocalDate) -> Unit, open: (Kind, Entry?) -> Unit,
+    reminders: () -> Unit, settings: () -> Unit, sharing: (() -> Unit)? = null, sharingLabel: String? = null) {
     val context = LocalContext.current
     val data = store.entries
     val total = remember(data,day,zone) { totals(data,day,zone) }
     val start = startOf(day,zone)
     val end = startOf(day.plusDays(1),zone)
     val rows = remember(data,start,end) { data.filter { it.overlaps(start,end) }.sortedByDescending(Entry::eventTime) }
-    val last = remember(data) { data.latest(Kind.MEAL) }
     Screen(snackbar, header={
         Row(Modifier.fillMaxWidth().padding(start=16.dp),verticalAlignment=Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_sprout),null,Modifier.size(36.dp),tint=androidx.compose.ui.graphics.Color.Unspecified)
-            Header("宝宝日记", "小芽手记", action = {
-                TextButton(settings, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) {
-                    LineIcon(R.drawable.ic_settings)
+            Header("宝宝日记", if (BuildConfig.FEISHU_TRIAL) "飞书试用 · 仅虚构数据" else "小芽手记", action = {
+                TextButton(reminders, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(8.dp)) {
+                    LineIcon(R.drawable.ic_bell)
                     Spacer(Modifier.width(4.dp))
-                    Text("设置")
+                    Text("提醒")
                 }
+                IconButton(onClick = settings) { LineIcon(R.drawable.ic_settings, "设置") }
             })
         }
     },footer={
         QuickRecordActions(sleeping = store.sleeping != 0L) { open(it, null) }
     }) {
-        val age = last?.let { (now-it.time).coerceAtLeast(0)/60_000 }
-        Hero(Kind.MEAL,"距上次喂奶",when { age==null -> "暂无记录"; age<60 -> age.toString(); else -> "${age/60} 小时 ${age%60} 分" },
-            last?.let { "${stamp(it.time)} · ${mealTitle(it)}" } ?: "点「记喂奶」添加第一顿",true,if(age!=null && age<60) "分钟" else "")
+        RecentCareCards(data, now)
+        if (sharing != null && sharingLabel != null) TextButton(sharing, Modifier.heightIn(min = 48.dp)) {
+            Text(sharingLabel)
+        }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f).heightIn(min=48.dp).clickable(onClickLabel="选择记录日期") {
                 DatePickerDialog(context,{ _,y,m,d -> chooseDay(LocalDate.of(y,m+1,d)) },day.year,day.monthValue-1,day.dayOfMonth)
@@ -59,10 +67,14 @@ import java.time.ZoneId
             }
         }
         Panel {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                Stat("喂奶","${total.meals} 次"); Stat("亲喂","${total.nursing / 60} 分")
-                Stat("瓶喂","${total.breast+total.formula} mL"); Stat("尿布","${total.diapers} 次")
-                Stat("睡眠","${total.sleep / 60} 分")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stat("喂奶", "${total.meals} 次", Modifier.weight(1f))
+                Stat("亲喂", "${total.nursing / 60} 分", Modifier.weight(1f))
+                Stat("瓶喂", "${total.breast + total.formula} mL", Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Stat("尿布", "${total.diapers} 次", Modifier.weight(1f))
+                Stat("睡眠", sleepSummary(total.sleep), Modifier.weight(2f))
             }
             if(total.breast+total.formula>0) Hint("瓶喂：母乳 ${total.breast} mL · 奶粉 ${total.formula} mL")
         }
@@ -83,8 +95,62 @@ import java.time.ZoneId
         }
     }
 }
-@Composable private fun Stat(label: String,value: String) {
-    Column(horizontalAlignment=Alignment.CenterHorizontally) { Text(value,fontSize=14.sp,fontWeight=FontWeight.Bold); Hint(label) }
+private val recentCarePages = listOf(Kind.MEAL, Kind.SLEEP, Kind.DIAPER)
+
+@Composable private fun RecentCareCards(entries: List<Entry>, now: Long) {
+    val pager = rememberPagerState { recentCarePages.size }
+    val latest = remember(entries) { recentCarePages.associateWith(entries::latest) }
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), pageSpacing = 8.dp) { index ->
+            val kind = recentCarePages[index]
+            val last = latest[kind]
+            val age = last?.let { (now - it.eventTime).coerceAtLeast(0) / 60_000 }
+            val title = when (kind) {
+                Kind.MEAL -> "距上次喂奶"
+                Kind.SLEEP -> "距上次醒来"
+                Kind.DIAPER -> "距上次换尿布"
+                Kind.PUMP -> error("Pumping is not a recent care page")
+            }
+            val detail = when (kind) {
+                Kind.MEAL -> last?.let { "${stamp(it.time)} · ${mealTitle(it)}" } ?: "点「记喂奶」添加第一顿"
+                Kind.SLEEP -> last?.let { "${stamp(it.end)} 醒来 · 睡了 ${secondsText((it.end - it.time) / 1000)}" }
+                    ?: "点「记睡眠」添加记录"
+                Kind.DIAPER -> last?.let { "${stamp(it.time)} · ${diaperLabel(it.value)}" } ?: "点「换尿布」添加记录"
+                Kind.PUMP -> error("Pumping is not a recent care page")
+            }
+            val (value, unit) = when {
+                age == null -> "暂无记录" to ""
+                age < 60 -> age.toString() to "分钟"
+                age < 24 * 60 -> (age / 60).toString() to "小时 ${age % 60} 分"
+                else -> (age / (24 * 60)).toString() to "天 ${age / 60 % 24} 小时"
+            }
+            Hero(kind, title, value, detail, strong = true, unit = unit)
+        }
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            recentCarePages.forEachIndexed { index, kind ->
+                val selected = pager.currentPage == index
+                val colors = MaterialTheme.colorScheme
+                Surface(Modifier.weight(1f), shape = controlShape,
+                    color = if (selected) colors.primaryContainer else colors.background,
+                    contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+                    Box(Modifier.heightIn(min = 48.dp).selectable(selected, role = Role.Tab) {
+                        if (!selected) scope.launch { pager.animateScrollToPage(index) }
+                    }.padding(horizontal = 4.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        Text(if (kind == Kind.DIAPER) "尿布" else kind.label, style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun Stat(label: String, value: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Hint(label)
+    }
 }
 internal fun mealTitle(e: Entry): String = when {
     listOf(e.nursing>0,e.breast>0,e.formula>0).count { it }>1 -> "混合喂养"

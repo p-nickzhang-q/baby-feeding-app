@@ -13,24 +13,12 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun SettingsScreen(
     theme: Int,
     changeTheme: (Int) -> Unit,
-    reminders: () -> Unit,
     updates: () -> Unit,
+    feishu: () -> Unit,
     back: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
-    Screen(snackbar, header = { Header("设置", "提醒、外观与版本", back) }) {
-        OutlinedCard(onClick = reminders, modifier = Modifier.fillMaxWidth(), shape = cardShape,
-            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconBadge(R.drawable.ic_bell)
-                Column(Modifier.weight(1f)) {
-                    SectionTitle("提醒")
-                    Hint("喂奶、睡眠、尿布与吸奶提醒")
-                }
-                LineIcon(R.drawable.ic_next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+    Screen(snackbar, header = { Header("设置", if (BuildConfig.FEISHU_TRIAL) "外观与飞书连接" else "外观、共享与版本", back) }) {
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconBadge(R.drawable.ic_appearance)
@@ -59,7 +47,19 @@ import androidx.compose.ui.unit.dp
                 }
             }
         }
-        OutlinedCard(onClick = updates, modifier = Modifier.fillMaxWidth(), shape = cardShape,
+        OutlinedCard(onClick = feishu, modifier = Modifier.fillMaxWidth(), shape = cardShape,
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconBadge(R.drawable.ic_info)
+                Column(Modifier.weight(1f)) {
+                    SectionTitle(sharingTitle)
+                    Hint(if (BuildConfig.FEISHU_TRIAL) "连接飞书 · 仅使用虚构记录" else "可选 · 和家人共用飞书表格")
+                }
+                LineIcon(R.drawable.ic_next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (!BuildConfig.FEISHU_TRIAL) OutlinedCard(onClick = updates, modifier = Modifier.fillMaxWidth(), shape = cardShape,
             colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -73,7 +73,7 @@ import androidx.compose.ui.unit.dp
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             LineIcon(R.drawable.ic_info, size = 16.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Hint("育儿记录仅保存在此设备")
+            Hint("未开启共享时，记录仅保存在此设备")
         }
     }
 }

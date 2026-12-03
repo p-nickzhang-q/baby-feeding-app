@@ -2,6 +2,7 @@ package com.xiaoya.journal
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
@@ -10,8 +11,22 @@ import java.time.ZoneId
 
 internal class LocalJournal(context: Context) {
     private val prefs = context.getSharedPreferences("journal", Context.MODE_PRIVATE)
-    var entries by mutableStateOf(readEntries())
+    private var privateEntries by mutableStateOf(readEntries())
+    private val sharingRaw = prefs.getString("sharing_v1", null)
+    var sharing by mutableStateOf(sharingRaw?.let { runCatching { decodeSharing(it) }.getOrNull() })
         private set
+    val sharingUnreadable = sharingRaw != null && sharing == null
+    var sharingPaused by mutableStateOf(sharingRaw != null && prefs.getBoolean("sharing_paused", false))
+        private set
+    var sharingChange by mutableIntStateOf(0)
+        private set
+
+    fun pauseSharing(paused: Boolean): Boolean {
+        if (sharing == null || !prefs.edit().putBoolean("sharing_paused", paused).commit()) return false
+        sharingPaused = paused
+        return true
+    }
+    val entries: List<Entry> get() = privateEntries + sharing?.visible.orEmpty()
     var rules by mutableStateOf(Kind.entries.associateWith(::readRule))
         private set
     var sleeping by mutableStateOf(prefs.getLong("sleeping", 0))
@@ -20,19 +35,50 @@ internal class LocalJournal(context: Context) {
     var theme by mutableStateOf(prefs.getInt("theme", 0))
         private set
 
-    fun put(entry: Entry, finishSleep: Boolean = false) = write(entries.filterNot { it.id == entry.id } + entry, finishSleep)
-    fun delete(entry: Entry) = write(entries.filterNot { it.id == entry.id })
-    private fun write(next: List<Entry>, finishSleep: Boolean = false): Boolean {
-        val data = JSONArray()
-        next.forEach { e ->
-            data.put(JSONObject().put("id", e.id).put("kind", e.kind.name).put("time", e.time).put("end", e.end)
-                .put("nursing", e.nursing).put("left", e.left).put("right", e.right).put("breast", e.breast)
-                .put("formula", e.formula).put("value", e.value).put("note", e.note))
-        }
-        val editor = prefs.edit().putString("entries", data.toString())
+    fun put(entry: Entry, finishSleep: Boolean = false): Boolean {
+        val shared = sharing
+        return if (shared != null && privateEntries.none { it.id == entry.id }) {
+            saveSharing(shared.save(entry), finishSleep).also { if (it) sharingChange++ }
+        } else write(privateEntries.filterNot { it.id == entry.id } + entry, finishSleep)
+    }
+
+    fun delete(entry: Entry): Boolean {
+        val shared = sharing
+        return if (shared != null && entry.id in shared.heads) {
+            saveSharing(shared.delete(entry.id)).also { if (it) sharingChange++ }
+        } else write(privateEntries.filterNot { it.id == entry.id })
+    }
+
+    fun enableSharing(target: SharingTarget): Boolean {
+        if (sharingUnreadable || sharing != null) return false
+        return saveSharing(JournalSharing(target))
+    }
+
+    fun mergeSharing(target: SharingTarget, remote: Collection<JournalRevision>): Boolean {
+        val current = sharing?.takeIf { it.target == target } ?: return false
+        val next = current.merge(remote)
+        if (privateEntries.any { it.id in next.heads }) throw SharingFormatError()
+        return if (next.revisions == current.revisions && next.pending == current.pending) true else saveSharing(next)
+    }
+
+    fun resolveSharing(id: String, displayed: Set<String>, keep: String): Boolean =
+        sharing?.let { saveSharing(it.resolve(id, displayed, keep)) } ?: false
+
+    private fun saveSharing(next: JournalSharing, finishSleep: Boolean = false): Boolean {
+        // A shared entry and its outbox marker are committed in the same preference value.
+        val editor = prefs.edit().putString("sharing_v1", next.encode())
         if (finishSleep) editor.remove("sleeping")
         if (!editor.commit()) return false
-        entries = next
+        sharing = next
+        if (finishSleep) sleeping = 0
+        return true
+    }
+
+    private fun write(next: List<Entry>, finishSleep: Boolean = false): Boolean {
+        val editor = prefs.edit().putString("entries", JSONArray(next.map { it.toLocalJson() }).toString())
+        if (finishSleep) editor.remove("sleeping")
+        if (!editor.commit()) return false
+        privateEntries = next
         if (finishSleep) sleeping = 0
         return true
     }
@@ -40,10 +86,7 @@ internal class LocalJournal(context: Context) {
         val data = JSONArray(prefs.getString("entries", "[]"))
         (0 until data.length()).mapNotNull { i ->
             runCatching {
-                val e = data.getJSONObject(i)
-                Entry(e.getString("id"), Kind.valueOf(e.getString("kind")), e.getLong("time"), e.optLong("end"),
-                    e.optLong("nursing"), e.optLong("left"), e.optLong("right"), e.optInt("breast"), e.optInt("formula"),
-                    e.optInt("value"), e.optString("note"))
+                data.getJSONObject(i).toLocalEntry()
             }.getOrNull()
         }
     }.getOrDefault(emptyList())

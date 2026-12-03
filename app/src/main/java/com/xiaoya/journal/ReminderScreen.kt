@@ -9,8 +9,12 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +22,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.ZoneId
 
@@ -54,8 +61,12 @@ import java.time.ZoneId
         PrimaryAction("保存提醒设置",valid) { save(kind,draft) }
         Hint(if (draft != saved) "修改仅作预览，保存后生效" else "间隔由你设置，不是护理建议")
     }) {
-        Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-            Kind.entries.forEach { Choice(it.label,it==kind,Modifier.weight(1f)) { select(it) } }
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Kind.entries.forEach { option ->
+                val selected = option == kind
+                ReminderOption(option.label, selected, Modifier.weight(1f),
+                    Modifier.selectable(selected, role = Role.RadioButton) { if (!selected) select(option) })
+            }
         }
         Hero(Kind.PUMP,"下次${kind.label}提醒",status,when {
             next.time != 0L -> stamp(next.time)
@@ -72,9 +83,12 @@ import java.time.ZoneId
         }
         Panel {
             SectionTitle("提醒规则")
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                listOf(Mode.OFF to "关闭", Mode.FIXED to "固定时刻", Mode.INTERVAL to "按记录间隔").forEach { (choice,label) ->
-                    Choice(label,choice==activeMode,Modifier.weight(if(choice==Mode.INTERVAL) 1.25f else 1f)) { mode=choice.name }
+            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(Mode.OFF to "关闭", Mode.FIXED to "固定时刻", Mode.INTERVAL to "按记录间隔").forEach { (choice, label) ->
+                    val selected = choice == activeMode
+                    val width = when (choice) { Mode.OFF -> 0.75f; Mode.FIXED -> 1.15f; Mode.INTERVAL -> 1.4f }
+                    ReminderOption(label, selected, Modifier.weight(width),
+                        Modifier.selectable(selected, role = Role.RadioButton) { mode = choice.name })
                 }
             }
             if (activeMode == Mode.FIXED) {
@@ -82,13 +96,8 @@ import java.time.ZoneId
                     Text("提醒时间",Modifier.weight(1f))
                     Choice(fixedClock(fixed),false) { TimePickerDialog(context,{ _,h,m -> fixed=h*60+m },fixed/60,fixed%60,true).show() }
                 }
-                Hint("重复日期 · 至少选择一天")
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    "一二三四五六日".forEachIndexed { index,label ->
-                        val bit=1 shl index
-                        Choice(label.toString(),days and bit != 0,Modifier.weight(1f)) { days=days xor bit }
-                    }
-                }
+                Hint(if (days == 0) "请至少选择一天" else "每周重复 · ${if (days == 127) "每天" else "已选 ${Integer.bitCount(days)} 天"}")
+                WeekdayPicker(days) { days = it }
             } else if (activeMode == Mode.INTERVAL) {
                 NumberInput("提醒间隔",minutes,{ minutes=it },suffix="分钟")
                 Hint(when(kind) {
@@ -135,12 +144,45 @@ import java.time.ZoneId
     }
 }
 
+@Composable private fun ReminderOption(label: String, selected: Boolean, modifier: Modifier, interaction: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier, shape = controlShape,
+        border = BorderStroke(1.dp, if (selected) colors.primary else colors.outline),
+        color = if (selected) colors.primaryContainer else colors.surface,
+        contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+    ) {
+        Box(Modifier.heightIn(min = 48.dp).then(interaction).padding(horizontal = 2.dp, vertical = 4.dp),
+            contentAlignment = Alignment.Center) {
+            Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        }
+    }
+}
+
+@Composable private fun WeekdayPicker(days: Int, onChange: (Int) -> Unit) {
+    val labels = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (start in listOf(0, 4)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (index in start until minOf(start + 4, labels.size)) {
+                    val bit = 1 shl index
+                    val selected = days and bit != 0
+                    ReminderOption(labels[index], selected, Modifier.weight(1f),
+                        Modifier.toggleable(selected, role = Role.Checkbox) { onChange(days xor bit) })
+                }
+                if (start == 4) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
 @Composable private fun BackgroundReminderGuide() {
     val context = LocalContext.current
-    val isVivo = remember {
-        listOf(Build.MANUFACTURER, Build.BRAND).any { it.equals("vivo", true) || it.equals("iqoo", true) }
-    }
+    val brands = remember { listOf(Build.MANUFACTURER, Build.BRAND) }
+    val isVivo = brands.any { it.equals("vivo", true) || it.equals("iqoo", true) }
     var showGuide by rememberSaveable { mutableStateOf(false) }
+    var autoStartDirectFailed by rememberSaveable { mutableStateOf(false) }
     var settingsError by rememberSaveable { mutableStateOf<String?>(null) }
     fun openSettings(intent: Intent, fallback: String) {
         settingsError = try {
@@ -172,30 +214,38 @@ import java.time.ZoneId
         title = { Text("后台提醒设置") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (isVivo) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SectionTitle("1. 允许后台运行")
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SectionTitle("1. 允许后台运行")
+                    if (isVivo) {
                         Hint("找到「小芽手记」，选择「允许后台高耗电」或「允许后台运行」。")
                         OutlinedButton(onClick = {
                             openSettings(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
                                 "无法直达。请在手机设置中搜索「后台耗电管理」。")
                         }, modifier = Modifier.heightIn(min = 48.dp), shape = controlShape) { Text("打开后台耗电管理") }
+                    } else {
+                        Hint("在「小芽手记」的应用信息中找到「电池」或「耗电管理」，如果后台用电被限制，可改为允许后台运行。")
+                        OutlinedButton(onClick = {
+                            openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null)),
+                                "无法打开应用信息。请在手机设置的应用管理中查找「小芽手记」。")
+                        }, modifier = Modifier.heightIn(min = 48.dp), shape = controlShape) { Text("打开应用信息") }
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SectionTitle("2. 开启自启动")
-                        Hint("如果列表里有「小芽手记」，打开它的开关。")
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SectionTitle("2. 自启动管理")
+                    if (isVivo && !autoStartDirectFailed) {
+                        Hint("如果列表中有「小芽手记」，打开它的开关。")
                         OutlinedButton(onClick = {
                             openSettings(Intent("com.iqoo.secure.BGSTARTUPMANAGER").setPackage("com.vivo.permissionmanager"),
-                                "无法直达。请在手机设置或 i 管家的权限管理中查找「自启动」。")
+                                "无法直达，已改用系统设置入口。")
+                            autoStartDirectFailed = settingsError != null
                         }, modifier = Modifier.heightIn(min = 48.dp), shape = controlShape) { Text("打开自启动管理") }
+                    } else {
+                        Hint("在系统设置中搜索「自启动」或「应用启动管理」。如果列表中有「小芽手记」，可开启自启动；没有这一项就跳过。")
+                        OutlinedButton(onClick = {
+                            openSettings(Intent(Settings.ACTION_SETTINGS), "请手动打开手机设置，搜索「自启动」。")
+                        }, modifier = Modifier.heightIn(min = 48.dp), shape = controlShape) { Text("打开系统设置") }
                     }
-                } else {
-                    Hint("在「小芽手记」的应用信息中找到「电池」或「耗电管理」。如果后台用电被限制，可改为允许后台运行；有「自启动」选项的手机也可以开启。")
-                    OutlinedButton(onClick = {
-                        openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", context.packageName, null)),
-                            "无法打开应用信息。请在手机设置的应用管理中查找「小芽手记」。")
-                    }, modifier = Modifier.heightIn(min = 48.dp), shape = controlShape) { Text("打开应用信息") }
                 }
                 settingsError?.let { Hint(it) }
                 Hint("选项名称随系统版本而异，允许后台运行可能增加耗电。")

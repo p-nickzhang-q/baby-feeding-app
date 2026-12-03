@@ -27,6 +27,22 @@ class JournalTest {
         assertEquals(at("02T03:15"), schedule(interval, Kind.SLEEP, listOf(sleep), at("02T01:00"), zone).time)
     }
 
+    @Test fun sleepSummaryShowsHoursAndMinutesFromOneHour() {
+        assertEquals("0 分", sleepSummary(0))
+        assertEquals("59 分", sleepSummary(3599))
+        assertEquals("1 小时 0 分", sleepSummary(3600))
+        val sleep = Entry("nap", Kind.SLEEP, at("01T12:30"), end = at("01T14:05"))
+        assertEquals("1 小时 35 分", sleepSummary(totals(listOf(sleep), day, zone).sleep))
+    }
+
+    @Test fun changingDateKeepsTimeAndChangingTimeKeepsTheSelectedDate() {
+        val original = at("02T10:26:51.018")
+        val yesterday = recordOnDate(original, day, zone)
+        assertEquals(at("01T10:26:51.018"), yesterday)
+        assertEquals(at("01T21:45"), recordAtTime(yesterday, 21, 45, zone))
+        assertEquals(at("02T08:15"), recordAtTime(original, 8, 15, zone))
+    }
+
     @Test fun pumpReminderUsesLatestNursingOrPumpingButNotBottles() {
         val now = at("01T11:10")
         assertEquals(at("01T12:00"), schedule(interval, Kind.PUMP, listOf(pump, bottle), now, zone).time)

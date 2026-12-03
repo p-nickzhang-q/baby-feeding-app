@@ -1,0 +1,142 @@
+package com.xiaoya.journal
+
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+
+private val uuidV4 = Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+internal fun isJournalUuid(value: String) = uuidV4.matches(value)
+
+internal data class SharingTarget(val base: String, val app: String) {
+    init {
+        require(Regex("[A-Za-z0-9]{1,128}").matches(base) && Regex("cli_[A-Za-z0-9]{1,124}").matches(app))
+    }
+}
+
+internal class SharingFormatError : IOException()
+internal class SharingMissingHistory : IOException()
+internal class SharingLimit : IOException()
+
+internal data class JournalRevision(
+    val id: String,
+    val recordId: String,
+    val year: Int,
+    val parents: Set<String>,
+    val entry: Entry?, // null is a tombstone, not an absent spreadsheet row.
+) {
+    init {
+        require(isJournalUuid(id) && isJournalUuid(recordId) && id != recordId)
+        require(year in 1970..9999 && id !in parents && parents.size <= 64 && parents.all(::isJournalUuid))
+        require(entry?.let { it.id == recordId && sharingYear(it) == year && it.isShareable() } ?: parents.isNotEmpty())
+    }
+}
+
+// A single family calendar zone keeps the same row in the same partition on every device.
+internal fun sharingYear(entry: Entry): Int = Instant.ofEpochMilli(entry.eventTime)
+    .atZone(ZoneId.of("Asia/Shanghai")).year
+
+private fun Entry.isShareable(): Boolean {
+    if (time <= 0 || note.length > 500) return false
+    val noFeeding = nursing == 0L && left == 0L && right == 0L && breast == 0 && formula == 0
+    return when (kind) {
+        Kind.MEAL -> end == 0L && value == 0 && nursing in 0..86_400 && left in 0..nursing && right in 0..nursing &&
+            (left + right == 0L || left + right == nursing) && breast in 0..2_000 && formula in 0..2_000 &&
+            (nursing > 0 || breast > 0 || formula > 0)
+        Kind.SLEEP -> end > time && noFeeding && value == 0
+        Kind.DIAPER -> end == 0L && noFeeding && value in 1..3
+        Kind.PUMP -> end == 0L && noFeeding && value in 0..2_000
+    }
+}
+
+/** Immutable revisions preserve both sides of an offline edit, including edit versus delete. */
+internal class JournalSharing(
+    val target: SharingTarget,
+    val revisions: Map<String, JournalRevision> = emptyMap(),
+    val pending: List<String> = emptyList(),
+) {
+    val heads: Map<String, List<JournalRevision>>
+    val conflicts: Map<String, List<JournalRevision>>
+    val visible: List<Entry>
+
+    init {
+        val replaced = HashSet<String>()
+        for ((key, change) in revisions) {
+            if (key != change.id) throw SharingFormatError()
+            for (parentId in change.parents) {
+                val parent = revisions[parentId] ?: throw SharingMissingHistory()
+                if (parent.recordId != change.recordId) throw SharingFormatError()
+                replaced += parentId
+            }
+        }
+        // Walk backwards from all heads; a headless component or a reachable cycle is invalid.
+        val childrenRemaining = mutableMapOf<String, Int>()
+        revisions.values.forEach { change -> change.parents.forEach { childrenRemaining.merge(it, 1, Int::plus) } }
+        val frontier = ArrayDeque(revisions.keys.filterNot { it in replaced })
+        var visited = 0
+        while (frontier.isNotEmpty()) {
+            val current = revisions.getValue(frontier.removeFirst())
+            visited++
+            current.parents.forEach { parent ->
+                val remaining = childrenRemaining.getValue(parent) - 1
+                childrenRemaining[parent] = remaining
+                if (remaining == 0) frontier.add(parent)
+            }
+        }
+        if (visited != revisions.size) throw SharingFormatError()
+        val pendingIds = pending.toSet()
+        if (pendingIds.size != pending.size) throw SharingFormatError()
+        val prior = mutableSetOf<String>()
+        for (id in pending) {
+            val revision = revisions[id] ?: throw SharingFormatError()
+            if (revision.parents.any { it in pendingIds && it !in prior }) throw SharingFormatError()
+            prior += id
+        }
+        heads = revisions.values.filterNot { it.id in replaced }.groupBy { it.recordId }
+            .mapValues { (_, versions) -> versions.sortedBy { it.id } }
+        conflicts = heads.filterValues { it.size > 1 }
+        // A concurrent delete never hides an unresolved edit. No clock decides which branch wins.
+        visible = heads.values.mapNotNull { branches -> branches.firstNotNullOfOrNull { it.entry } }
+    }
+
+    fun save(entry: Entry): JournalSharing = change(entry.id, entry, sharingYear(entry))
+
+    fun delete(recordId: String): JournalSharing {
+        val head = heads[recordId]?.singleOrNull()?.takeIf { it.entry != null } ?: throw SharingFormatError()
+        return change(recordId, null, head.year)
+    }
+
+    fun resolve(recordId: String, displayed: Set<String>, keep: String): JournalSharing {
+        val branches = conflicts[recordId] ?: throw SharingFormatError()
+        if (branches.map { it.id }.toSet() != displayed) throw SharingFormatError()
+        val winner = branches.singleOrNull { it.id == keep } ?: throw SharingFormatError()
+        return append(JournalRevision(newId(), recordId, winner.year, displayed, winner.entry))
+    }
+
+    fun merge(remote: Collection<JournalRevision>): JournalSharing {
+        val next = revisions.toMutableMap()
+        val received = mutableSetOf<String>()
+        for (row in remote) {
+            if (!received.add(row.id) || next[row.id]?.let { it != row } == true) throw SharingFormatError()
+            next[row.id] = row
+        }
+        // Missing remote rows must not silently look like a deletion or a successful sync.
+        val pendingIds = pending.toHashSet()
+        if (revisions.keys.any { it !in received && it !in pendingIds }) throw SharingMissingHistory()
+        if (remote.any { row -> row.parents.any { it !in received } }) throw SharingMissingHistory()
+        val remaining = pending.filterNot { it in received }
+        return JournalSharing(target, next, remaining)
+    }
+
+    private fun change(recordId: String, entry: Entry?, year: Int): JournalSharing {
+        val branches = heads[recordId].orEmpty()
+        if (branches.size > 1 || (branches.isNotEmpty() && branches.single().entry == null)) throw SharingFormatError()
+        return append(JournalRevision(newId(), recordId, year, branches.map { it.id }.toSet(), entry))
+    }
+
+    private fun append(revision: JournalRevision) = JournalSharing(target, revisions + (revision.id to revision), pending + revision.id)
+
+    companion object {
+        private fun newId() = UUID.randomUUID().toString()
+    }
+}

@@ -77,6 +77,18 @@ internal class FeishuConnection(
         }
     }
 
+    suspend fun checkSwitchDestination(config: FeishuConfig) = withContext(Dispatchers.IO) {
+        val table = requireNotNull(FeishuTable.fromLink(config.link))
+        check(config)
+        val listed = listTables(table, authorize(config, "base:table:read"))
+        if (listed.none { it.second == table.tableId }) throw SharingFormatError()
+        ensureActive()
+        authorize(config, "base:record:create")
+        ensureActive()
+        authorize(config, "base:table:create")
+        Unit
+    }
+
     suspend fun prepareTrialYear(config: FeishuConfig, year: Int): FeishuYearTable = withContext(Dispatchers.IO) {
         val table = requireNotNull(FeishuTable.fromLink(config.link))
         val name = feishuTrialTableName(year)

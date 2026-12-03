@@ -126,7 +126,10 @@ class MainActivity : ComponentActivity() {
                             { page = "sharing" }, ::back, snackbar)
                         "sharing" -> JournalSharingScreen(store, sharingStatus, ::back,
                             { page = "feishu" }, { Reminders.sync(this, store) }, snackbar)
-                        "feishu" -> FeishuConnectionScreen(::back, snackbar, store.sharing?.target)
+                        "feishu" -> FeishuConnectionScreen(::back, snackbar, store) {
+                            sharingStatus.message = null
+                            Reminders.sync(this, store)
+                        }
                         "updates" -> UpdateScreen(::back, snackbar)
                         "reminders" -> ReminderScreen(store, Kind.valueOf(reminderKind), { reminderKind = it.name }, now, zone,
                             refresh, ::back, snackbar, { kind, rule ->

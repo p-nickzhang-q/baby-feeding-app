@@ -15,6 +15,41 @@ class FeishuConnectionTest {
     private val tableName = "\u5c0f\u82bd\u624b\u8bb0\u8bd5\u7528 2027 \u8bb0\u5f55"
     private val tablePath = "/open-apis/bitable/v1/apps/DemoBase/tables"
 
+    @Test fun validatesDestinationPermissionsWithoutWritingRowsOrTables() = runBlocking {
+        val scopes = mutableListOf<String>()
+        val client = FeishuConnection { url, body, _, operation ->
+            when (operation) {
+                FeishuOperation.AUTH -> {
+                    scopes += body!!.getString("scope")
+                    auth()
+                }
+                FeishuOperation.READ -> {
+                    assertEquals("$tablePath/tblOld/records/search", url.path)
+                    JSONObject().put("data", JSONObject().put("total", 0))
+                }
+                FeishuOperation.LIST_TABLES -> tablePage("user named table", id = "tblOld")
+                else -> error("Switch validation must not write: $operation")
+            }
+        }
+        client.checkSwitchDestination(config)
+        assertEquals(listOf("base:record:retrieve", "base:table:read", "base:record:create", "base:table:create"), scopes)
+    }
+
+    @Test fun destinationWithoutRequiredScopeIsRejectedWithoutWriting() = runBlocking {
+        val client = FeishuConnection { _, body, _, operation ->
+            when (operation) {
+                FeishuOperation.AUTH -> if (body!!.getString("scope") == "base:record:create") {
+                    throw FeishuApiError(operation, 400, 20068)
+                } else auth()
+                FeishuOperation.READ -> JSONObject().put("data", JSONObject().put("total", 0))
+                FeishuOperation.LIST_TABLES -> tablePage("arbitrary", id = "tblOld")
+                else -> error("Unexpected write")
+            }
+        }
+        val failure = runCatching { client.checkSwitchDestination(config) }.exceptionOrNull() as FeishuMissingScope
+        assertEquals("base:record:create", failure.scope)
+    }
+
     @Test fun reusesYearTableOnSecondPageWithoutWritePermission() = runBlocking {
         val calls = mutableListOf<FeishuOperation>()
         val client = FeishuConnection { url, body, token, operation ->

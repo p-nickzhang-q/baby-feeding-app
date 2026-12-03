@@ -31,7 +31,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
 
-@Composable internal fun FeishuConnectionScreen(back: () -> Unit, snackbar: SnackbarHostState, boundTarget: SharingTarget?) {
+@Composable internal fun FeishuConnectionScreen(back: () -> Unit, snackbar: SnackbarHostState,
+    journal: LocalJournal, onSwitch: () -> Unit) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val window = activity?.window
@@ -90,8 +91,11 @@ import java.time.LocalDate
     val id = appId.trim()
     val effectiveSecret = secret.trim().ifEmpty { saved?.takeIf { it.appId == id }?.secret.orEmpty() }
     val table = FeishuTable.fromLink(link)
-    val matchesBinding = boundTarget == null || (boundTarget.app == id && boundTarget.base == table?.baseId)
-    val valid = Regex("cli_[A-Za-z0-9]{1,124}").matches(id) && effectiveSecret.isNotEmpty() && table != null && matchesBinding
+    val bound = journal.sharing
+    val switching = bound != null && table != null && bound.target.base != table.baseId
+    val sameFileWrongApp = bound != null && !switching && bound.target.app != id
+    val valid = Regex("cli_[A-Za-z0-9]{1,124}").matches(id) && effectiveSecret.isNotEmpty() && table != null && !sameFileWrongApp
+    var switchCandidate by remember { mutableStateOf<FeishuConfig?>(null) }
     fun config() = FeishuConfig(id, effectiveSecret, link.trim())
     val queuedConfig = saved
     val hasSavedTarget = queuedConfig != null && id == queuedConfig.appId && link.trim() == queuedConfig.link && secret.isBlank()
@@ -197,11 +201,15 @@ import java.time.LocalDate
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             if (link.isNotBlank() && table == null) {
                 Hint("请打开实际的数据表后复制浏览器地址，需包含 /base/ 和 table=tbl…")
-            } else if (!matchesBinding) {
-                Hint("此安装已绑定原文件和应用。请填回原 App ID 和链接，可在这里更新密钥。")
+            } else if (sameFileWrongApp) {
+                Hint("同一文件请沿用原 App ID。可在这里更新密钥。")
+            } else if (switching) {
+                Hint(if (bound?.conflicts?.isNotEmpty() == true) "请先在家庭共享页处理原文件的记录冲突。"
+                    else "保存后可切换到新文件。本机日记会保留，不会自动上传。")
             }
             OutlinedButton(onClick = {
                 val candidate = config()
+                if (switching) { switchCandidate = candidate; return@OutlinedButton }
                 run {
                     val ok = withContext(Dispatchers.IO) { runCatching { store.save(candidate) }.getOrDefault(false) }
                     if (ok) {
@@ -219,7 +227,8 @@ import java.time.LocalDate
                         }
                     } else report("无法加密保存配置。", true)
                 }
-            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = valid && !loading && !busy,
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = valid && !loading && !busy && (!switching || bound?.conflicts?.isEmpty() == true),
                 shape = controlShape) { Text("保存配置") }
             if (saved != null || unreadable) TextButton({ confirmClear = true }, Modifier.heightIn(min = 48.dp), enabled = !busy) {
                 Text("清除本机配置")
@@ -340,6 +349,34 @@ import java.time.LocalDate
                 }
             }, enabled = hasSavedTarget && connected && !busy && !loading) { Text("确认验证") } },
             dismissButton = { TextButton({ confirmStructuredYear = null }) { Text("取消") } })
+    }
+    switchCandidate?.let { candidate ->
+        AlertDialog(onDismissRequest = { switchCandidate = null }, title = { Text("更换共享文件？") },
+            text = { Text("本机日记和提醒保留，旧表不改动。旧同步队列不会转发到新表；新文件同步默认暂停，已有记录仍须另行确认补传。") },
+            confirmButton = { TextButton({
+                switchCandidate = null
+                val from = bound?.target ?: return@TextButton
+                val destination = FeishuTable.fromLink(candidate.link) ?: return@TextButton
+                run {
+                    try {
+                        connection.checkSwitchDestination(candidate)
+                        val encrypted = withContext(Dispatchers.IO) { store.encrypt(candidate) }
+                        val to = SharingTarget(destination.baseId, candidate.appId)
+                        if (journal.switchSharing(from, to, encrypted)) {
+                            saved = candidate
+                            secret = ""
+                            unreadable = false
+                            delivery = null
+                            onSwitch()
+                            report("已更换共享文件。同步已暂停，请返回家庭共享页继续。")
+                        } else report("未能更换共享文件，原配置未切换。", true)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (e: Exception) {
+                        reportConnectionError(e)
+                    }
+                }
+            }) { Text("确认更换") } }, dismissButton = { TextButton({ switchCandidate = null }) { Text("取消") } })
     }
     if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false }, title = { Text("清除飞书配置？") },
         text = { Text("只清除这台手机上的连接凭证，不会解绑或删除记录。重新填写原文件和应用的凭证后可继续补传。") },

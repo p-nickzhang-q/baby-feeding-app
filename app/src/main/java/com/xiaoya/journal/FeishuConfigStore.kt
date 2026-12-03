@@ -12,12 +12,13 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 internal class FeishuConfigStore(context: Context) {
-    private val prefs = context.getSharedPreferences("feishu_connection", Context.MODE_PRIVATE)
+    private val legacy = context.getSharedPreferences("feishu_connection", Context.MODE_PRIVATE)
+    private val journal = context.getSharedPreferences("journal", Context.MODE_PRIVATE)
 
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     fun load(): FeishuConfig? {
-        val saved = prefs.getString(CONFIG, null) ?: return null
+        val saved = journal.getString(CONFIG, null) ?: legacy.getString(CONFIG, null) ?: return null
         val blob = JSONObject(saved)
         val key = keyStore().getKey(KEY, null) as SecretKey
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -31,7 +32,9 @@ internal class FeishuConfigStore(context: Context) {
         }
     }
 
-    fun save(config: FeishuConfig): Boolean {
+    fun save(config: FeishuConfig): Boolean = journal.edit().putString(CONFIG, encrypt(config)).commit()
+
+    fun encrypt(config: FeishuConfig): String {
         val key = keyStore().getKey(KEY, null) as? SecretKey ?: KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore",
         ).run {
@@ -47,13 +50,13 @@ internal class FeishuConfigStore(context: Context) {
         val encrypted = try { cipher.doFinal(clear) } finally { clear.fill(0) }
         val blob = JSONObject().put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .put("data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-        return prefs.edit().putString(CONFIG, blob.toString()).commit()
+        return blob.toString()
     }
 
-    fun clear(): Boolean = prefs.edit().remove(CONFIG).commit()
+    fun clear(): Boolean = legacy.edit().remove(CONFIG).commit() && journal.edit().remove(CONFIG).commit()
 
-    private companion object {
-        const val KEY = "xiaoya_feishu_connection_v1"
+    companion object {
+        private const val KEY = "xiaoya_feishu_connection_v1"
         const val CONFIG = "encrypted_config"
     }
 }

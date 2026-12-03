@@ -41,6 +41,31 @@ class JournalSharingTest {
         assertEquals(4, resolved.revisions.size)
     }
 
+    @Test fun switchingFilesStartsWithAnEmptyQueueWithoutMutatingOldHistory() {
+        val original = JournalSharing(target).save(meal).save(meal.copy(formula = 43))
+        val oldEncoding = original.encode()
+        val destination = SharingTarget("NewBase", target.app)
+        val fresh = original.startOn(destination)
+        assertEquals(destination, decodeSharing(fresh.encode()).target)
+        assertTrue(fresh.pending.isEmpty())
+        assertTrue(fresh.revisions.isEmpty())
+        assertEquals(43, original.visible.single().formula)
+        assertEquals(oldEncoding, original.encode())
+        val consented = fresh.enqueueHistory(original.visible)
+        assertEquals(1, consented.pending.size)
+        assertEquals(meal.copy(formula = 43), consented.visible.single())
+        assertFalse(original.pending.any { it in consented.pending })
+        assertThrows(IllegalArgumentException::class.java) { original.startOn(target) }
+    }
+
+    @Test fun switchingFilesRequiresResolvingAllConflictBranches() {
+        val created = JournalSharing(target).save(meal)
+        val left = created.save(meal.copy(formula = 43))
+        val right = created.save(meal.copy(formula = 44))
+        val conflicted = JournalSharing(target, left.revisions + right.revisions)
+        assertThrows(IllegalArgumentException::class.java) { conflicted.startOn(SharingTarget("NewBase", target.app)) }
+    }
+
     @Test fun missingOrDuplicateRemoteHistoryNeverLooksLikeADeletion() {
         val local = JournalSharing(target).save(meal)
         val original = local.revisions.values.single()

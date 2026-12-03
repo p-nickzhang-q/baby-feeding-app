@@ -103,6 +103,11 @@ internal class JournalSharing(
         visible = heads.values.mapNotNull { branches -> branches.firstNotNullOfOrNull { it.entry } }
     }
 
+    fun startOn(destination: SharingTarget): JournalSharing {
+        require(destination.base != target.base && conflicts.isEmpty())
+        return JournalSharing(destination)
+    }
+
     fun save(entry: Entry): JournalSharing = change(entry.id, entry, sharingYear(entry))
 
     fun enqueueHistory(entries: List<Entry>): JournalSharing {

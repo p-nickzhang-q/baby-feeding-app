@@ -60,6 +60,26 @@ internal class LocalJournal(context: Context) {
         return saveSharing(JournalSharing(target))
     }
 
+    fun switchSharing(from: SharingTarget, to: SharingTarget, encryptedConfig: String): Boolean {
+        val current = sharing?.takeIf { it.target == from } ?: return false
+        val raw = JSONArray(prefs.getString("entries", "[]"))
+        if (raw.length() != privateEntries.size || !privateEntries.indices.all {
+                raw.getJSONObject(it).toLocalEntry() == privateEntries[it]
+            }) return false
+        val next = current.startOn(to)
+        val retained = (privateEntries + current.visible).distinctBy(Entry::id)
+        // Keep the destination, local copies and fresh outbox in the same disk transaction.
+        if (!prefs.edit().putString(FeishuConfigStore.CONFIG, encryptedConfig)
+                .putString("sharing_archive_${java.util.UUID.randomUUID()}", current.encode())
+                .putString("entries", JSONArray(retained.map { it.toLocalJson() }).toString())
+                .putString("sharing_v1", next.encode()).putBoolean("sharing_paused", true).commit()) return false
+        privateEntries = retained
+        sharing = next
+        sharingPaused = true
+        sharingChange++
+        return true
+    }
+
     fun queueLocalHistory(target: SharingTarget, confirmedCount: Int): Boolean {
         val current = sharing?.takeIf { it.target == target } ?: return false
         if (sharingPaused || confirmedCount <= 0 || privateEntries.size != confirmedCount) return false

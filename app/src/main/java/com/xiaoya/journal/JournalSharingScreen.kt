@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -85,6 +86,8 @@ internal class SharingUiState {
     val context = LocalContext.current.applicationContext
     var config by remember { mutableStateOf<FeishuConfig?>(null) }
     var confirm by remember { mutableStateOf(false) }
+    var historyCount by remember { mutableIntStateOf(0) }
+    val report = rememberCoroutineScope()
     var selected by remember { mutableStateOf<Pair<String, JournalRevision>?>(null) }
     LaunchedEffect(context) { config = withContext(Dispatchers.IO) { runCatching { FeishuConfigStore(context).load() }.getOrNull() } }
     val shared = store.sharing
@@ -100,13 +103,19 @@ internal class SharingUiState {
                 else -> status.message ?: "等待同步"
             })
             if (shared == null) {
-                Hint("开启后，新建记录会同步到飞书，也会读入家人在同一文件中共享的记录。已有本机记录与提醒不上传。")
+                Hint("开启后，新建记录会同步到飞书。已有记录可在「立即同步」时确认补传，提醒设置不会上传。")
                 status.message?.let { Hint(it) }
                 PrimaryAction(if (BuildConfig.FEISHU_TRIAL) "开启试用同步" else "开启共享", target != null && !store.sharingUnreadable) { confirm = true }
             } else {
                 Hint("${shared.pending.size} 项待同步 · ${shared.conflicts.size} 条待处理冲突")
+                val localOnly = store.localOnlyCount
+                if (localOnly > 0) Hint("另有 $localOnly 条记录仅保存在本机，可选择一起同步。")
                 Hint("仅在 App 打开时同步。暂停后仍能记，恢复后会补传。")
-                PrimaryAction("立即同步", !status.busy && status.connected && !store.sharingPaused) { status.requested++ }
+                PrimaryAction("立即同步", !status.busy && !store.sharingPaused &&
+                    (status.connected || (localOnly > 0 && target == shared.target))) {
+                    if (localOnly > 0 && target == shared.target) historyCount = localOnly
+                    else status.requested++
+                }
                 OutlinedButton({
                     if (!store.pauseSharing(!store.sharingPaused)) status.message = "未能保存暂停状态，请重试。"
                 }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = controlShape, enabled = !status.busy) {
@@ -131,11 +140,28 @@ internal class SharingUiState {
     }
     if (confirm && target != null) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("开启共享？") },
         text = { Text(if (BuildConfig.FEISHU_TRIAL) "请使用专用测试文件，勿输入真实日记。" else
-            "新建记录会上传到所选飞书文件，并读入家人的共享记录。请确认文件只共享给家人。已有日记和提醒不上传。开启后，此安装绑定一个文件。") },
+            "新建记录会上传到所选飞书文件，并读入家人的共享记录。请确认文件只共享给家人。已有日记须另行确认才会上传，提醒设置不上传。开启后，此安装绑定一个文件。") },
         confirmButton = { TextButton({
             confirm = false
             if (!store.enableSharing(target)) status.message = "开启失败，未开始同步。"
         }) { Text("确认开启") } }, dismissButton = { TextButton({ confirm = false }) { Text("取消") } })
+    if (historyCount > 0 && shared != null && target == shared.target) AlertDialog(
+        onDismissRequest = { historyCount = 0 },
+        title = { Text("一起同步已有记录？") },
+        text = { Text("这台手机还有 $historyCount 条本地记录未共享。一起同步会把它们按记录年份补传到当前飞书文件，手机上仍可查看。提醒设置不会上传。") },
+        confirmButton = { TextButton({
+            val count = historyCount
+            historyCount = 0
+            if (runCatching { store.queueLocalHistory(shared.target, count) }.getOrDefault(false)) {
+                resolved()
+                status.requested++
+            } else report.launch { snackbar.showSnackbar("未能加入已有记录，原记录仍在本机。") }
+        }) { Text("一起同步") } },
+        dismissButton = { TextButton({
+            historyCount = 0
+            status.requested++
+        }) { Text("只同步新记录") } },
+    )
     selected?.let { (id, version) ->
         // Freeze the displayed set when the choice opens; a newly received branch requires a fresh decision.
         val displayed = remember(id, version.id) { shared?.conflicts?.get(id).orEmpty().map { it.id }.toSet() }

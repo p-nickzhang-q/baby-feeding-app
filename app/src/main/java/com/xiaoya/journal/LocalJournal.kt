@@ -26,7 +26,13 @@ internal class LocalJournal(context: Context) {
         sharingPaused = paused
         return true
     }
-    val entries: List<Entry> get() = privateEntries + sharing?.visible.orEmpty()
+    val localOnlyCount: Int get() = privateEntries.size
+    val entries: List<Entry> get() {
+        val shared = sharing?.visible.orEmpty()
+        if (privateEntries.isEmpty()) return shared
+        val localIds = privateEntries.mapTo(HashSet(), Entry::id)
+        return privateEntries + shared.filterNot { it.id in localIds }
+    }
     var rules by mutableStateOf(Kind.entries.associateWith(::readRule))
         private set
     var sleeping by mutableStateOf(prefs.getLong("sleeping", 0))
@@ -44,7 +50,7 @@ internal class LocalJournal(context: Context) {
 
     fun delete(entry: Entry): Boolean {
         val shared = sharing
-        return if (shared != null && entry.id in shared.heads) {
+        return if (shared != null && entry.id in shared.heads && privateEntries.none { it.id == entry.id }) {
             saveSharing(shared.delete(entry.id)).also { if (it) sharingChange++ }
         } else write(privateEntries.filterNot { it.id == entry.id })
     }
@@ -54,10 +60,25 @@ internal class LocalJournal(context: Context) {
         return saveSharing(JournalSharing(target))
     }
 
+    fun queueLocalHistory(target: SharingTarget, confirmedCount: Int): Boolean {
+        val current = sharing?.takeIf { it.target == target } ?: return false
+        if (sharingPaused || confirmedCount <= 0 || privateEntries.size != confirmedCount) return false
+        val raw = JSONArray(prefs.getString("entries", "[]"))
+        if (raw.length() != confirmedCount || !privateEntries.indices.all { raw.getJSONObject(it).toLocalEntry() == privateEntries[it] }) return false
+        val next = current.enqueueHistory(privateEntries)
+        // Move the records into the local shared journal and queue them in the same commit.
+        if (!prefs.edit().putString("sharing_v1", next.encode()).putString("entries", "[]").commit()) return false
+        sharing = next
+        privateEntries = emptyList()
+        sharingChange++
+        return true
+    }
+
+    fun isSharedRecord(id: String): Boolean = sharing?.heads?.containsKey(id) == true && privateEntries.none { it.id == id }
+
     fun mergeSharing(target: SharingTarget, remote: Collection<JournalRevision>): Boolean {
         val current = sharing?.takeIf { it.target == target } ?: return false
         val next = current.merge(remote)
-        if (privateEntries.any { it.id in next.heads }) throw SharingFormatError()
         return if (next.revisions == current.revisions && next.pending == current.pending) true else saveSharing(next)
     }
 

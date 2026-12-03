@@ -111,8 +111,7 @@ internal class FeishuConnection(
     }
 
     // Validate the entire incoming history before uploading any local changes. No remote update/delete calls.
-    suspend fun syncJournal(config: FeishuConfig, local: JournalSharing, partSize: Int = 1_000, trial: Boolean = false): List<JournalRevision> = withContext(Dispatchers.IO) {
-        require(partSize in 1..1_000)
+    suspend fun syncJournal(config: FeishuConfig, local: JournalSharing, trial: Boolean = false): List<JournalRevision> = withContext(Dispatchers.IO) {
         val table = requireNotNull(FeishuTable.fromLink(config.link))
         if (local.target != SharingTarget(table.baseId, config.appId)) throw SharingFormatError()
         val readToken = authorize(config, "base:record:retrieve")
@@ -125,10 +124,9 @@ internal class FeishuConnection(
             if (partitions.put(key, id) != null) throw SharingFormatError()
         }
         // Fail closed on renamed/deleted partitions, incomplete pages, and duplicate revisions.
-        val slots = mutableMapOf<Pair<Int, Int>, Int>()
         val remote = mutableListOf<JournalRevision>()
         for ((key, id) in partitions) {
-            slots[key] = readPartition("${tableUrl(table)}/$id/records", key.first, readToken) { row ->
+            readPartition("${tableUrl(table)}/$id/records", key.first, readToken) { row ->
                 if (remote.size >= MAX_REMOTE_REVISIONS) throw SharingLimit()
                 remote += row
             }
@@ -141,41 +139,49 @@ internal class FeishuConnection(
         for (revisionId in merged.pending.take(minOf(16, remainingCapacity))) {
             ensureActive()
             val row = merged.revisions.getValue(revisionId)
-            // Roll over before hitting the currently observed Feishu trial account limit.
-            val part = partitions.keys.filter { it.first == row.year }.maxOfOrNull { it.second } ?: 1
-            val key = if ((slots[row.year to part] ?: 0) >= partSize) row.year to part + 1 else row.year to part
-            if (key.second > 99) throw SharingLimit()
-            val id = partitions.getOrPut(key) {
-                prepareTable(config, table, SharingFields.tableName(key.first, key.second, trial), SharingFields.schema()).first
+            var part = partitions.keys.filter { it.first == row.year }.maxOfOrNull { it.second } ?: 1
+            val body = JSONObject().put("fields", SharingFields.encode(row))
+            while (true) {
+                ensureActive()
+                if (part > 99) throw SharingLimit()
+                val key = row.year to part
+                val (id, created) = partitions[key]?.let { it to false }
+                    ?: prepareTable(config, table, SharingFields.tableName(row.year, part, trial), SharingFields.schema())
+                partitions[key] = id
+                val url = "${tableUrl(table)}/$id/records"
+                val full = try {
+                    request(URI("$url?client_token=${row.id}"), body, writeToken, FeishuOperation.CREATE_RECORD)
+                    false
+                } catch (e: FeishuApiError) {
+                    if (e.code != RECORD_LIMIT) throw e
+                    true
+                }
+                var foundCount = 0
+                readPartition(url, row.year, readToken, SharingFields.search(row.id)) { found ->
+                    if (found != row || ++foundCount != 1) throw SharingFormatError()
+                }
+                if (foundCount == 1) break
+                if (!full) throw SharingFormatError()
+                if (created) throw SharingLimit()
+                // A full response can follow an earlier successful write whose response was lost.
+                // Only advance if the exact revision is absent in the original table.
+                part++
             }
-            val url = "${tableUrl(table)}/$id/records"
-            request(URI("$url?client_token=${row.id}"), JSONObject().put("fields", SharingFields.encode(row)),
-                writeToken, FeishuOperation.CREATE_RECORD)
-            ensureActive()
-            var foundCount = 0
-            readPartition(url, key.first, readToken, SharingFields.search(row.id)) { found ->
-                if (found != row) throw SharingFormatError()
-                foundCount++
-            }
-            if (foundCount != 1) throw SharingFormatError()
             remote += row
-            slots[key] = (slots[key] ?: 0) + 1
         }
         remote
     }
 
     private suspend fun readPartition(url: String, year: Int, token: String, filter: JSONObject = JSONObject(),
-        onRow: (JournalRevision) -> Unit): Int {
+        onRow: (JournalRevision) -> Unit) {
         var cursor: String? = null
-        var count = 0
         val seen = mutableSetOf<String>()
-        repeat(401) {
+        repeat(2_001) {
             coroutineContext.ensureActive()
             val query = cursor?.let { "&page_token=${URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
             val data = request(URI("$url/search?page_size=50$query"), filter, token, FeishuOperation.READ).getJSONObject("data")
             val size = readItems(data) { item -> SharingFields.read(item, year)?.let(onRow) }
-            count += size
-            if (!data.getBoolean("has_more")) return count
+            if (!data.getBoolean("has_more")) return
             if (size == 0) throw SharingFormatError()
             cursor = pageToken(data, seen)
         }
@@ -300,7 +306,11 @@ internal class FeishuConnection(
 
     private fun tableUrl(table: FeishuTable) = "https://open.feishu.cn/open-apis/bitable/v1/apps/${table.baseId}/tables"
 
-    private companion object { const val MAX_REMOTE_REVISIONS = 20_000 }
+    private companion object {
+        const val RECORD_LIMIT = 1254103
+        // Bound the full-history pull independently of Feishu's per-table limit.
+        const val MAX_REMOTE_REVISIONS = 100_000
+    }
 }
 
 private fun feishuRequest(url: URI, body: JSONObject?, token: String?, operation: FeishuOperation): JSONObject {

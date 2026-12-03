@@ -1,6 +1,10 @@
 package com.xiaoya.journal
 
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -101,6 +105,20 @@ internal class JournalSharing(
 
     fun save(entry: Entry): JournalSharing = change(entry.id, entry, sharingYear(entry))
 
+    fun enqueueHistory(entries: List<Entry>): JournalSharing {
+        if (entries.isEmpty()) return this
+        val next = revisions.toMutableMap()
+        val queued = pending.toMutableList()
+        val recordIds = HashSet<String>()
+        for (entry in entries) {
+            if (!recordIds.add(entry.id)) throw SharingFormatError()
+            val revision = JournalRevision(historyRevisionId(entry), entry.id, sharingYear(entry), emptySet(), entry)
+            if (next[revision.id]?.let { it != revision } == true) throw SharingFormatError()
+            if (next.putIfAbsent(revision.id, revision) == null) queued += revision.id
+        }
+        return JournalSharing(target, next, queued)
+    }
+
     fun delete(recordId: String): JournalSharing {
         val head = heads[recordId]?.singleOrNull()?.takeIf { it.entry != null } ?: throw SharingFormatError()
         return change(recordId, null, head.year)
@@ -138,5 +156,23 @@ internal class JournalSharing(
 
     companion object {
         private fun newId() = UUID.randomUUID().toString()
+
+        // Identical legacy snapshots of the same record get the same revision on both phones.
+        private fun historyRevisionId(e: Entry): String {
+            val input = ByteArrayOutputStream()
+            DataOutputStream(input).use { out ->
+                out.writeUTF("xiaoya-history-v1")
+                out.writeUTF(e.id)
+                out.writeUTF(e.kind.name)
+                listOf(e.time, e.end, e.nursing, e.left, e.right).forEach(out::writeLong)
+                listOf(e.breast, e.formula, e.value).forEach(out::writeInt)
+                out.writeUTF(e.note)
+            }
+            val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+            bytes[6] = ((bytes[6].toInt() and 0x0f) or 0x40).toByte()
+            bytes[8] = ((bytes[8].toInt() and 0x3f) or 0x80).toByte()
+            val buffer = ByteBuffer.wrap(bytes)
+            return UUID(buffer.long, buffer.long).toString()
+        }
     }
 }

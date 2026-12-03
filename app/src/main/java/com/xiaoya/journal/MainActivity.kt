@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
         fun show(message: String) { scope.launch { snackbar.showSnackbar(message) } }
         fun home() { drafts.removeState(formKey); page = "home"; entryId = null; fromPump = false }
         fun open(kind: Kind, row: Entry? = null) {
-            if (row != null && store.sharing?.conflicts?.containsKey(row.id) == true) { page = "sharing"; return }
+            if (row != null && store.isSharedRecord(row.id) && store.sharing?.conflicts?.containsKey(row.id) == true) { page = "sharing"; return }
             drafts.removeState(formKey); formVersion++; entryId = row?.id; page = kind.name; fromPump = false
         }
         fun back() {
@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                     else show("删除失败，请重试")
                 }
             }
-            val sharedRecord = row != null && store.sharing?.heads?.containsKey(row.id) == true
+            val sharedRecord = row != null && store.isSharedRecord(row.id)
             CompositionLocalProvider(LocalSharedRecord provides sharedRecord) {
                 key(page, entryId) {
                     when (page) {

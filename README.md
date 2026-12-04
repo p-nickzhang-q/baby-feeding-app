@@ -15,6 +15,12 @@ Kotlin + Jetpack Compose（Material 3）实现的 Android 育儿记录 App。记
 
 从 [GitHub Releases](https://github.com/p-nickzhang-q/baby-feeding-app/releases/latest) 下载 `xiaoya-journal.apk`。如果手机上装的是调试版且已有记录，请勿直接卸载；正式版使用不同的签名，需要先备份并迁移记录。
 
+## 飞书家庭共享配置教程
+
+想和家人共享日记，请按[飞书家庭共享配置教程](docs/feishu-setup.md)完成：创建专用多维表格和自建应用、发布四项权限、给文件添加文档应用，再在两台手机填写同一套配置。
+
+教程包含完整子表链接的复制方式、原有日记补传选择、同步时机、换文件及常见问题。家庭共享默认关闭；App Secret 请仅在设备上填写，不要公开。
+
 ## 功能截图
 
 以下截图来自 Android 真机上的 `v0.1.2` 正式版，记录和提醒时间均为演示示例，不是护理建议。

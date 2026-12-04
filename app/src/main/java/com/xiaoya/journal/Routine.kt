@@ -3,6 +3,17 @@ package com.xiaoya.journal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
+
+internal fun routineMinuteAt(y: Float, top: Float, height: Float): Int {
+    if (!y.isFinite() || !top.isFinite() || !height.isFinite() || height <= 0f) return 0
+    return (((y - top) / height).coerceIn(0f, 1f) * 1440).roundToInt()
+}
+
+internal fun routineTimeLabel(minute: Int): String {
+    val bounded = minute.coerceIn(0, 1440)
+    return "${(bounded / 60).toString().padStart(2, '0')}:${(bounded % 60).toString().padStart(2, '0')}"
+}
 
 internal data class RoutineMark(
     val id: String, val kind: Kind, val day: LocalDate,

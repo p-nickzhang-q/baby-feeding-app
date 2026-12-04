@@ -12,6 +12,29 @@ class RoutineTest {
     private val days = listOf(first, first.plusDays(1))
     private fun at(value: String) = LocalDateTime.parse("2026-12-$value").atZone(zone).toInstant().toEpochMilli()
 
+    @Test fun rulerMapsChartToRoundedMinutesAndClampsOutsideEdges() {
+        assertEquals(0, routineMinuteAt(-30f, 10f, 560f))
+        assertEquals(0, routineMinuteAt(10f, 10f, 560f))
+        assertEquals(720, routineMinuteAt(290f, 10f, 560f))
+        assertEquals(566, routineMinuteAt(10f + 560f * 566 / 1440, 10f, 560f))
+        assertEquals(1440, routineMinuteAt(570f, 10f, 560f))
+        assertEquals(1440, routineMinuteAt(900f, 10f, 560f))
+        assertEquals(0, routineMinuteAt(1f, 0f, 0f))
+        assertEquals(0, routineMinuteAt(Float.NaN, 0f, 560f))
+    }
+
+    @Test fun rulerLabelsRemainWallClockMinutesIncludingEndOfDay() {
+        assertEquals("00:00", routineTimeLabel(0))
+        assertEquals("09:26", routineTimeLabel(566))
+        assertEquals("23:59", routineTimeLabel(1439))
+        assertEquals("24:00", routineTimeLabel(1440))
+        assertEquals("00:00", routineTimeLabel(-1))
+        assertEquals("24:00", routineTimeLabel(1441))
+        for (minute in 0..1440) {
+            assertEquals(minute, routineMinuteAt(20f + 1234f * minute / 1440, 20f, 1234f))
+        }
+    }
+
     @Test fun sleepAndNursingSplitAtMidnightWithoutInventingBottleDuration() {
         val entries = listOf(
             Entry("sleep", Kind.SLEEP, at("03T23:00"), end = at("04T07:00")),

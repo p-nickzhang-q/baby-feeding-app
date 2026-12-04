@@ -23,7 +23,8 @@ import java.time.ZoneId
 
 @Composable internal fun HomeScreen(store: LocalJournal, day: LocalDate, today: LocalDate, zone: ZoneId, now: Long,
     snackbar: SnackbarHostState, chooseDay: (LocalDate) -> Unit, open: (Kind, Entry?) -> Unit,
-    reminders: () -> Unit, settings: () -> Unit, sharing: (() -> Unit)? = null, sharingLabel: String? = null) {
+    reminders: () -> Unit, settings: () -> Unit, routine: () -> Unit,
+    sharing: (() -> Unit)? = null, sharingLabel: String? = null) {
     val context = LocalContext.current
     val data = store.entries
     val total = remember(data,day,zone) { totals(data,day,zone) }
@@ -78,12 +79,17 @@ import java.time.ZoneId
             }
             if(total.breast+total.formula>0) Hint("瓶喂：母乳 ${total.breast} mL · 奶粉 ${total.formula} mL")
         }
+        OutlinedButton(routine, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = controlShape) {
+            LineIcon(R.drawable.ic_clock)
+            Spacer(Modifier.width(8.dp))
+            Text("日常规律 · 24 小时作息图")
+        }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { SectionTitle("记录时间线"); Hint("${rows.size} 条") }
         if (rows.isEmpty()) Panel { Hint("这天还没有记录。") }
         rows.forEach { entry ->
             Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable { open(entry.kind, entry) }.padding(vertical=8.dp),
                 horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconBadge(entry.kind.iconRes, warm = entry.kind == Kind.DIAPER)
+                KindBadge(entry.kind)
                 Column(Modifier.weight(1f)) {
                     Text(if(entry.kind==Kind.MEAL) mealTitle(entry) else entry.kind.label,fontWeight=FontWeight.Bold)
                     Hint(entryDetail(entry))

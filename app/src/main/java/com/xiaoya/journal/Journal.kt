@@ -37,6 +37,11 @@ internal fun sleepSummary(seconds: Long): String {
     return if (minutes < 60) "$minutes 分" else "${minutes / 60} 小时 ${minutes % 60} 分"
 }
 
+internal fun canBeginSleep(entries: List<Entry>, start: Long, now: Long): Boolean =
+    start > 0 && start <= now && entries.none {
+        it.kind == Kind.SLEEP && it.time <= now && it.end > start
+    }
+
 internal fun startOf(day: LocalDate, zone: ZoneId) = day.atStartOfDay(zone).toInstant().toEpochMilli()
 internal fun Entry.overlaps(start: Long, end: Long) = if (kind == Kind.SLEEP) time < end && this.end > start else time in start until end
 internal fun totals(entries: List<Entry>, day: LocalDate, zone: ZoneId): Totals {

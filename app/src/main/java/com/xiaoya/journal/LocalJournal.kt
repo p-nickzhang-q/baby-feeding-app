@@ -143,9 +143,10 @@ internal class LocalJournal(context: Context) {
         rules = rules + (kind to rule)
         return true
     }
-    fun beginSleep(now: Long): Boolean {
-        if (!prefs.edit().putLong("sleeping", now).commit()) return false
-        sleeping = now
+    fun beginSleep(start: Long, now: Long = System.currentTimeMillis()): Boolean {
+        if (sleeping != 0L || !canBeginSleep(entries, start, now)) return false
+        if (!prefs.edit().putLong("sleeping", start).commit()) return false
+        sleeping = start
         return true
     }
     fun changeTheme(value: Int) {

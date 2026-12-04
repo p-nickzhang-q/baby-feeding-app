@@ -18,13 +18,16 @@ import java.util.UUID
     var from by rememberSaveable { mutableLongStateOf(row?.time ?: nextTime - 30 * 60_000) }
     var end by rememberSaveable { mutableLongStateOf(row?.end ?: nextTime) }
     var note by rememberSaveable { mutableStateOf(row?.note.orEmpty()) }
+    var customStart by rememberSaveable { mutableStateOf(false) }
+    var timerFrom by rememberSaveable { mutableLongStateOf(now) }
     val last = store.entries.latest(Kind.SLEEP)
-    val valid = !manual || (from < end && end <= now)
+    val valid = if (manual) from < end && end <= now
+        else start != 0L || !customStart || canBeginSleep(store.entries, timerFrom, now)
     Screen(snackbar, header={Header(if(row==null) "记睡眠" else "编辑睡眠","入睡和醒来，各记一次时间",back,{RemoveAction(remove)})},footer={
         PrimaryAction(if(manual) "保存睡眠记录" else if(start==0L) "宝宝睡了" else "宝宝醒了",valid) {
             val actual = System.currentTimeMillis()
             if (!manual && start == 0L) {
-                if (!store.beginSleep(actual)) show("无法开始计时，请重试")
+                if (!store.beginSleep(if (customStart) timerFrom else actual, actual)) show("无法开始计时，请检查入睡时间或已有睡眠记录")
             } else {
                 val begin = if(manual) from else start
                 val finish = if(manual) end else actual
@@ -34,11 +37,12 @@ import java.util.UUID
                 else save(Entry(row?.id ?: UUID.randomUUID().toString(),Kind.SLEEP,begin,end=finish,note=note.trim()),!manual)
             }
         }
-        Hint(if(!valid) "醒来时间须晚于入睡，且不能晚于现在" else if(manual) "睡眠间隔从实际醒来时间起算"
-            else if(start==0L) "点一下开始计时" else "点一下结束计时并保存")
+        Hint(if (!valid) { if (manual) "醒来时间须晚于入睡，且不能晚于现在" else "入睡时间不能晚于现在，也不能与已记录睡眠重叠" }
+            else if(manual) "睡眠间隔从实际醒来时间起算"
+            else if(start==0L) "可从现在开始，也可指定实际入睡时间" else "点一下结束计时并保存")
     }) {
         Hero(Kind.SLEEP,if(start==0L) "睡眠计时" else "正在睡",elapsedText(if(start==0L) 0 else ((now-start)/1000).coerceAtLeast(0)),
-            if(start==0L) "宝宝睡着时，点下方开始计时" else "${stamp(start)} 入睡 · 退出页面仍会计时",true)
+            if(start==0L) "可选实际入睡时间，补上已睡的时长" else "${stamp(start)} 入睡 · 退出页面仍会计时",true)
         if (row==null) Panel {
             SectionTitle("记录方式")
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -50,6 +54,16 @@ import java.util.UUID
         if(manual) {
             TimeRow("入睡时间",from,now) { from=it }
             TimeRow("醒来时间",end,now) { end=it }
+        } else if (start == 0L) {
+            Panel {
+                SectionTitle("从什么时候开始？")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Choice("现在入睡", !customStart, Modifier.weight(1f)) { customStart = false }
+                    Choice("指定入睡时间", customStart, Modifier.weight(1f)) { customStart = true }
+                }
+                Hint("已经睡了一会儿也可以开始计时，不必等醒来再补记。")
+            }
+            if (customStart) TimeRow("实际入睡时间", timerFrom, now) { timerFrom = it }
         }
         Notes(note) { note=it }
         Panel {

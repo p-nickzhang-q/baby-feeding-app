@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
                     fromPump = false
                 }
                 "updates", "sharing" -> page = "settings"
+                "routine" -> page = "home"
                 "feishu" -> page = "sharing"
                 else -> home()
             }
@@ -115,6 +116,7 @@ class MainActivity : ComponentActivity() {
                         "home" -> HomeScreen(store, day, today, zone, now, snackbar,
                             { selectedDay = it.takeUnless { d -> d == today }?.toString() }, ::open,
                             reminders = { fromPump = false; page = "reminders" }, settings = { page = "settings" },
+                            routine = { page = "routine" },
                             sharing = store.sharing?.let { { page = "sharing" } },
                             sharingLabel = store.sharing?.let { shared -> when {
                                 shared.conflicts.isNotEmpty() -> "${shared.conflicts.size} 条共享冲突"
@@ -122,6 +124,9 @@ class MainActivity : ComponentActivity() {
                                 shared.pending.isNotEmpty() -> "${shared.pending.size} 项待同步"
                                 else -> sharingTitle
                             } })
+                        "routine" -> RoutineScreen(store, day, today, now, zone,
+                            { selectedDay = it.takeUnless { d -> d == today }?.toString() },
+                            { kind, entry -> open(kind, entry) }, ::back, snackbar)
                         "settings" -> SettingsScreen(store.theme, store::changeTheme, { page = "updates" },
                             { page = "sharing" }, ::back, snackbar)
                         "sharing" -> JournalSharingScreen(store, sharingStatus, ::back,

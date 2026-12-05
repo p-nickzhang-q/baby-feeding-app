@@ -46,7 +46,7 @@ import java.time.ZoneId
     },footer={
         QuickRecordActions(sleeping = store.sleeping != 0L) { open(it, null) }
     }) {
-        RecentCareCards(data, now)
+        RecentCareCards(data, store.sleeping, now)
         if (sharing != null && sharingLabel != null) TextButton(sharing, Modifier.heightIn(min = 48.dp)) {
             Text(sharingLabel)
         }
@@ -70,7 +70,7 @@ import java.time.ZoneId
         Panel {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Stat("喂奶", "${total.meals} 次", Modifier.weight(1f))
-                Stat("亲喂", "${total.nursing / 60} 分", Modifier.weight(1f))
+                Stat("亲喂", sleepSummary(total.nursing), Modifier.weight(1f))
                 Stat("瓶喂", "${total.breast + total.formula} mL", Modifier.weight(1f))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -103,7 +103,7 @@ import java.time.ZoneId
 }
 private val recentCarePages = listOf(Kind.MEAL, Kind.SLEEP, Kind.DIAPER)
 
-@Composable private fun RecentCareCards(entries: List<Entry>, now: Long) {
+@Composable private fun RecentCareCards(entries: List<Entry>, sleeping: Long, now: Long) {
     val pager = rememberPagerState { recentCarePages.size }
     val latest = remember(entries) { recentCarePages.associateWith(entries::latest) }
     val scope = rememberCoroutineScope()
@@ -111,17 +111,19 @@ private val recentCarePages = listOf(Kind.MEAL, Kind.SLEEP, Kind.DIAPER)
         HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), pageSpacing = 8.dp) { index ->
             val kind = recentCarePages[index]
             val last = latest[kind]
-            val age = last?.let { (now - it.eventTime).coerceAtLeast(0) / 60_000 }
+            val timing = recentCareTiming(kind, last, sleeping, now)
+            val age = timing.minutes
             val title = when (kind) {
                 Kind.MEAL -> "距上次喂奶"
-                Kind.SLEEP -> "距上次醒来"
+                Kind.SLEEP -> if (timing.sleeping) "正在睡 · 已睡" else "距上次醒来"
                 Kind.DIAPER -> "距上次换尿布"
                 Kind.PUMP -> error("Pumping is not a recent care page")
             }
             val detail = when (kind) {
                 Kind.MEAL -> last?.let { "${stamp(it.time)} · ${mealTitle(it)}" } ?: "点「记喂奶」添加第一顿"
-                Kind.SLEEP -> last?.let { "${stamp(it.end)} 醒来 · 睡了 ${secondsText((it.end - it.time) / 1000)}" }
-                    ?: "点「记睡眠」添加记录"
+                Kind.SLEEP -> if (timing.sleeping) "${stamp(sleeping)} 入睡 · 醒来后记得保存"
+                    else last?.let { "${stamp(it.end)} 醒来 · 睡了 ${secondsText((it.end - it.time) / 1000)}" }
+                        ?: "点「记睡眠」添加记录"
                 Kind.DIAPER -> last?.let { "${stamp(it.time)} · ${diaperLabel(it.value)}" } ?: "点「换尿布」添加记录"
                 Kind.PUMP -> error("Pumping is not a recent care page")
             }

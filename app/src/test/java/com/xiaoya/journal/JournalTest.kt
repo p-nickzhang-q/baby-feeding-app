@@ -76,6 +76,48 @@ class JournalTest {
         assertEquals(at("01T18:00"), schedule(interval.copy(initial = now), Kind.PUMP, emptyList(), now, zone).time)
     }
 
+    @Test fun activeSleepSuppressesFixedAndIntervalSleepRemindersWithoutChangingRules() {
+        val now = at("01T15:00")
+        val fixed = Rule(Mode.FIXED, fixedMinute = 21 * 60)
+        val sleep = Entry("nap", Kind.SLEEP, at("01T10:00"), end = at("01T11:00"))
+        for (rule in listOf(fixed, interval)) {
+            val args = listOf(sleep)
+            assertEquals(Schedule(Due.WAITING), schedule(rule, Kind.SLEEP, args, now, zone, at("01T14:30")))
+            assertEquals(schedule(rule, Kind.SLEEP, args, now, zone),
+                schedule(rule, Kind.SLEEP, args, now, zone, 0))
+        }
+    }
+
+    @Test fun sleepSuppressionLeavesOtherRemindersAndDisabledRulesAlone() {
+        val now = at("01T11:10")
+        for (kind in listOf(Kind.MEAL, Kind.DIAPER, Kind.PUMP)) {
+            assertEquals(schedule(interval, kind, listOf(meal, pump), now, zone),
+                schedule(interval, kind, listOf(meal, pump), now, zone, at("01T11:00")))
+            assertEquals(false, sleepReminderSuppressed(kind, at("01T11:00")))
+        }
+        assertEquals(Schedule(Due.OFF), schedule(Rule(), Kind.SLEEP, emptyList(), now, zone, now))
+        assertEquals(true, sleepReminderSuppressed(Kind.SLEEP, now))
+        assertEquals(false, sleepReminderSuppressed(Kind.SLEEP, 0))
+    }
+
+    @Test fun wakingRestoresIntervalFromNewWakeAndCancellationKeepsOriginalBasis() {
+        val now = at("01T15:00")
+        val previous = Entry("nap", Kind.SLEEP, at("01T10:00"), end = at("01T11:00"))
+        assertEquals(Due.DUE, schedule(interval, Kind.SLEEP, listOf(previous), now, zone, 0).state)
+        val finished = Entry("later", Kind.SLEEP, at("01T14:00"), end = now)
+        assertEquals(at("01T18:00"), schedule(interval, Kind.SLEEP, listOf(previous, finished), now, zone, 0).time)
+    }
+
+    @Test fun overlappingSleepFindsActualConflictAndIgnoresAdjacentOrEditedRecord() {
+        val sleep = Entry("saved", Kind.SLEEP, at("01T05:30"), end = at("01T07:40"))
+        assertEquals(sleep, overlappingSleep(listOf(sleep), at("01T05:33"), at("01T07:52")))
+        assertEquals(null, overlappingSleep(listOf(sleep), at("01T07:40"), at("01T08:00")))
+        assertEquals(null, overlappingSleep(listOf(sleep), at("01T05:00"), at("01T05:30")))
+        assertEquals(null, overlappingSleep(listOf(sleep), at("01T05:33"), at("01T07:52"), "saved"))
+        assertEquals(null, overlappingSleep(listOf(sleep.copy(kind = Kind.MEAL)), at("01T05:33"), at("01T07:52")))
+        assertEquals(null, overlappingSleep(listOf(sleep), at("02T05:33"), at("02T07:52")))
+    }
+
     @Test fun fixedReminderUsesSelectedWeekdaysAndIgnoresRecords() {
         val wednesday = Rule(Mode.FIXED, fixedMinute = 21 * 60, weekdays = 1 shl 2)
         assertEquals(at("02T21:00"), schedule(wednesday, Kind.PUMP, listOf(meal, pump), at("01T11:00"), zone).time)

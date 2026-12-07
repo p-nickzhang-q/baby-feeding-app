@@ -42,6 +42,10 @@ internal fun canBeginSleep(entries: List<Entry>, start: Long, now: Long): Boolea
         it.kind == Kind.SLEEP && it.time <= now && it.end > start
     }
 
+internal fun overlappingSleep(entries: List<Entry>, start: Long, end: Long, excluding: String? = null): Entry? =
+    entries.filter { it.kind == Kind.SLEEP && it.id != excluding && it.time < end && it.end > start }
+        .minByOrNull(Entry::time)
+
 internal fun startOf(day: LocalDate, zone: ZoneId) = day.atStartOfDay(zone).toInstant().toEpochMilli()
 internal fun Entry.overlaps(start: Long, end: Long) = if (kind == Kind.SLEEP) time < end && this.end > start else time in start until end
 internal fun totals(entries: List<Entry>, day: LocalDate, zone: ZoneId): Totals {
@@ -57,7 +61,11 @@ internal fun anchor(entries: List<Entry>, kind: Kind) = entries.filter {
     it.kind == kind || (kind == Kind.PUMP && it.kind == Kind.MEAL && it.nursing > 0)
 }.maxByOrNull(Entry::eventTime)
 
-internal fun schedule(rule: Rule, kind: Kind, entries: List<Entry>, now: Long, zone: ZoneId): Schedule = when (rule.mode) {
+internal fun sleepReminderSuppressed(kind: Kind, sleeping: Long) = kind == Kind.SLEEP && sleeping > 0
+
+internal fun schedule(rule: Rule, kind: Kind, entries: List<Entry>, now: Long, zone: ZoneId,
+    sleeping: Long = 0): Schedule = if (rule.mode != Mode.OFF && sleepReminderSuppressed(kind, sleeping))
+    Schedule(Due.WAITING) else when (rule.mode) {
     Mode.OFF -> Schedule(Due.OFF)
     Mode.FIXED -> {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()

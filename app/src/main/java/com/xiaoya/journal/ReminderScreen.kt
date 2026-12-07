@@ -48,15 +48,17 @@ import java.time.ZoneId
     val intervalValid = (minutes.toIntOrNull() ?: 0) in 1..1440
     val valid = when (activeMode) { Mode.OFF -> true; Mode.FIXED -> days != 0; Mode.INTERVAL -> intervalValid && initial <= now }
     val draft = Rule(activeMode, minutes.toIntOrNull()?.takeIf { it in 1..1440 } ?: saved.minutes, fixed, days, initial, exact)
-    val next = if (valid) schedule(draft, kind, store.entries, now, zone) else Schedule(Due.WAITING)
+    val paused = activeMode != Mode.OFF && sleepReminderSuppressed(kind, store.sleeping)
+    val next = if (valid) schedule(draft, kind, store.entries, now, zone, store.sleeping) else Schedule(Due.WAITING)
+    val basis = if (valid) schedule(draft, kind, store.entries, now, zone).basis else null
     val status = when {
         !valid -> "请检查提醒设置"
         next.state == Due.OFF -> "未开启"
+        paused -> "睡眠中"
         next.state == Due.WAITING -> "等待记录"
         next.state == Due.DUE -> "已到时间"
         else -> clock(next.time)
     }
-    val basis = next.basis
     Screen(snackbar,header={ Header("${kind.label}提醒", "按你的计划提醒", back) },footer={
         PrimaryAction("保存提醒设置",valid) { save(kind,draft) }
         Hint(if (draft != saved) "修改仅作预览，保存后生效" else "间隔由你设置，不是护理建议")
@@ -69,11 +71,12 @@ import java.time.ZoneId
             }
         }
         Hero(Kind.PUMP,"下次${kind.label}提醒",status,when {
+            paused -> "暂停睡眠提醒，醒来保存或取消计时后恢复"
             next.time != 0L -> stamp(next.time)
             activeMode == Mode.INTERVAL && valid -> "还没有可用于起算的记录"
             else -> "可选择固定时刻或按记录间隔"
         })
-        if (basis != null) Panel {
+        if (basis != null && !paused) Panel {
             SectionTitle("提醒从哪里起算？")
             val event = when (basis.kind) { Kind.MEAL -> if(kind == Kind.PUMP) "亲喂" else "喂奶"; Kind.SLEEP -> "醒来"; else -> basis.kind.label }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

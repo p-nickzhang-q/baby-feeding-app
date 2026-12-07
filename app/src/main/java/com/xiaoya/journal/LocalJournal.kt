@@ -149,9 +149,15 @@ internal class LocalJournal(context: Context) {
         sleeping = start
         return true
     }
+    fun cancelSleep(expectedStart: Long): Boolean {
+        if (expectedStart <= 0 || sleeping != expectedStart || prefs.getLong("sleeping", 0) != expectedStart) return false
+        if (!prefs.edit().remove("sleeping").commit()) return false
+        sleeping = 0
+        return true
+    }
     fun changeTheme(value: Int) {
         prefs.edit().putInt("theme", value).apply()
         theme = value
     }
-    fun next(kind: Kind, now: Long = System.currentTimeMillis()) = schedule(rules.getValue(kind), kind, entries, now, ZoneId.systemDefault())
+    fun next(kind: Kind, now: Long = System.currentTimeMillis()) = schedule(rules.getValue(kind), kind, entries, now, ZoneId.systemDefault(), sleeping)
 }

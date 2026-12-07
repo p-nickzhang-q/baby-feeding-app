@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.util.UUID
@@ -13,6 +14,8 @@ import java.util.UUID
 @Composable internal fun SleepScreen(store: LocalJournal, row: Entry?, day: LocalDate?, now: Long,
     back: () -> Unit, remove: (() -> Unit)?, snackbar: SnackbarHostState, save: (Entry, Boolean) -> Unit, show: (String) -> Unit) {
     val start = store.sleeping
+    val context = LocalContext.current
+    var cancelStart by rememberSaveable { mutableLongStateOf(0) }
     val nextTime = initialTime(day, now)
     var manual by rememberSaveable { mutableStateOf(row != null || (start == 0L && day != null && day != timeOf(now).toLocalDate())) }
     var from by rememberSaveable { mutableLongStateOf(row?.time ?: nextTime - 30 * 60_000) }
@@ -21,6 +24,9 @@ import java.util.UUID
     var customStart by rememberSaveable { mutableStateOf(false) }
     var timerFrom by rememberSaveable { mutableLongStateOf(now) }
     val last = store.entries.latest(Kind.SLEEP)
+    val conflict = if (manual) overlappingSleep(store.entries, from, end, row?.id)
+        else if (start > 0) overlappingSleep(store.entries, start, now) else null
+    fun sleepRange(entry: Entry) = "${stamp(entry.time)} — ${stamp(entry.end)}"
     val valid = if (manual) from < end && end <= now
         else start != 0L || !customStart || canBeginSleep(store.entries, timerFrom, now)
     Screen(snackbar, header={Header(if(row==null) "记睡眠" else "编辑睡眠","入睡和醒来，各记一次时间",back,{RemoveAction(remove)})},footer={
@@ -28,12 +34,14 @@ import java.util.UUID
             val actual = System.currentTimeMillis()
             if (!manual && start == 0L) {
                 if (!store.beginSleep(if (customStart) timerFrom else actual, actual)) show("无法开始计时，请检查入睡时间或已有睡眠记录")
+                else Reminders.sync(context, store)
             } else {
                 val begin = if(manual) from else start
                 val finish = if(manual) end else actual
-                val overlap = store.entries.any { it.kind==Kind.SLEEP && it.id!=row?.id && it.time<finish && it.end>begin }
+                val overlap = overlappingSleep(store.entries, begin, finish, row?.id)
                 if (finish<=begin || finish>actual) show("请检查入睡和醒来时间")
-                else if (overlap || (manual && start!=0L && finish>start)) show("这段睡眠与已有记录或当前计时重叠")
+                else if (overlap != null) show("与已保存睡眠重叠：${sleepRange(overlap)}。请核对记录，或取消本次计时。")
+                else if (manual && start!=0L && finish>start) show("与 ${stamp(start)} 开始的本机计时重叠，请先核对或取消计时")
                 else save(Entry(row?.id ?: UUID.randomUUID().toString(),Kind.SLEEP,begin,end=finish,note=note.trim()),!manual)
             }
         }
@@ -65,14 +73,41 @@ import java.util.UUID
             }
             if (customStart) TimeRow("实际入睡时间", timerFrom, now) { timerFrom = it }
         }
+        if (row == null && start > 0) {
+            TextButton({ cancelStart = start }, Modifier.heightIn(min = 48.dp)) { Text("取消本次睡眠计时") }
+            Hint("误点入睡可以取消，不保存睡眠记录。计时期间暂停睡眠提醒。")
+        }
+        if (conflict != null) Panel {
+            SectionTitle("与已保存睡眠重叠")
+            Text(sleepRange(conflict))
+            Hint("请返回时间线核对这条记录。若是同一觉，请先取消多余计时，再编辑原记录；不会自动覆盖或删除。")
+        }
         Notes(note) { note=it }
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IconBadge(Kind.SLEEP.iconRes)
-                Column { Hint("上一次睡眠"); SectionTitle(last?.let(::entryDetail) ?: "暂无记录") }
+                Column {
+                    Hint("上一次睡眠")
+                    SectionTitle(last?.let { "${sleepRange(it)} · ${sleepSummary((it.end - it.time) / 1000)}" } ?: "暂无记录")
+                }
             }
         }
     }
+    if (cancelStart > 0) AlertDialog(
+        onDismissRequest = { cancelStart = 0 },
+        title = { Text("取消本次睡眠计时？") },
+        text = { Text("本次已计时的时长不会保存，不生成睡眠记录。已有日记不受影响，睡眠提醒将按原规则恢复。") },
+        confirmButton = { TextButton({
+            val expected = cancelStart
+            cancelStart = 0
+            if (store.cancelSleep(expected)) {
+                Reminders.sync(context, store)
+                back()
+                show("已取消睡眠计时，未保存记录")
+            } else show("取消失败，计时可能已变化，请重试")
+        }) { Text("确认取消") } },
+        dismissButton = { TextButton({ cancelStart = 0 }) { Text("继续计时") } },
+    )
 }
 
 @Composable internal fun DiaperScreen(store: LocalJournal, row: Entry?, day: LocalDate?, now: Long,

@@ -43,14 +43,15 @@ internal object Reminders {
             val old = alarmIntent(context, kind, 0, PendingIntent.FLAG_NO_CREATE)
             // A scheduled inexact alarm may still be queued after its nominal time.
             val waitingForInterval = next.state == Due.DUE && next.time == previous
-            val waitingForFixed = rule.mode == Mode.FIXED && previous in 1..now &&
+            val suppressed = sleepReminderSuppressed(kind, store.sleeping)
+            val waitingForFixed = !suppressed && rule.mode == Mode.FIXED && previous in 1..now &&
                 schedule(rule, kind, store.entries, previous - 1, java.time.ZoneId.systemDefault()).time == previous
             if (notify && old != null && (waitingForInterval || waitingForFixed)) return@forEach
             val desired = if (next.state == Due.UPCOMING && notify) next.time else 0L
             if (desired != 0L && old != null && previous == desired &&
                 state.getBoolean("exact_${kind.name}", false) == exact) return@forEach
             old?.let { alarms(context).cancel(it); it.cancel() }
-            if (rule.mode == Mode.OFF || (rule.mode == Mode.INTERVAL && state.getLong("shown_${kind.name}", 0) != next.time)) {
+            if (suppressed || rule.mode == Mode.OFF || (rule.mode == Mode.INTERVAL && state.getLong("shown_${kind.name}", 0) != next.time)) {
                 notifications(context).cancel(kind.ordinal)
             }
             if (desired != 0L) {
@@ -74,6 +75,10 @@ internal object Reminders {
             return
         }
         val kind = Kind.entries.firstOrNull { it.name == intent.getStringExtra(KIND) } ?: return
+        if (sleepReminderSuppressed(kind, store.sleeping)) {
+            sync(context, store)
+            return
+        }
         val planned = intent.getLongExtra(WHEN, 0)
         val rule = store.rules.getValue(kind)
         if (planned == 0L || state.getLong(kind.name, 0) != planned || rule.mode == Mode.OFF) return

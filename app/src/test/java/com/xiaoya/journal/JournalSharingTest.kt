@@ -90,4 +90,42 @@ class JournalSharingTest {
         assertEquals(state.revisions.values.toList(), decoded)
         assertEquals(4, JournalSharing(target).merge(decoded).visible.size)
     }
+
+    @Test fun growthRevisionsRoundTripAndDoNotDisturbCareRecords() {
+        val day = java.time.LocalDate.of(2026, 12, 10).toEpochDay().toInt()
+        val measured = Growth(UUID.randomUUID().toString(), day, 6350, 685, "满月")
+        val state = JournalSharing(target).save(meal).save(measured)
+        val decoded = decodeSharing(state.encode())
+        assertEquals(listOf(measured), decoded.visibleGrowth)
+        assertEquals(listOf(meal), decoded.visible)
+        assertEquals(setOf(meal.id, measured.id), decoded.heads.keys)
+
+        val cloud = state.revisions.values.map {
+            val fields = if (it.growth != null) SharingFields.encodeGrowth(it) else SharingFields.encode(it)
+            val row = org.json.JSONObject().put("fields", fields)
+            if (it.growth != null) SharingFields.readGrowth(row, it.year)!! else SharingFields.read(row, it.year)!!
+        }
+        assertEquals(state.revisions.values.toList(), cloud)
+        assertEquals(measured, JournalSharing(target).merge(cloud).visibleGrowth.single())
+    }
+
+    @Test fun deletingAMeasurementLeavesItsOwnTombstoneOnly() {
+        val day = java.time.LocalDate.of(2026, 12, 10).toEpochDay().toInt()
+        val measured = Growth(UUID.randomUUID().toString(), day, 6350)
+        val state = JournalSharing(target).save(meal).save(measured).delete(measured.id)
+        assertEquals(listOf(meal), state.visible)
+        assertTrue(state.visibleGrowth.isEmpty())
+        assertEquals(2, state.heads.size)
+        assertThrows(SharingFormatError::class.java) { JournalSharing(target).delete(measured.id) }
+    }
+
+    @Test fun backfillQueuesMeasurementsDeterministically() {
+        val day = java.time.LocalDate.of(2026, 12, 10).toEpochDay().toInt()
+        val measured = Growth(UUID.randomUUID().toString(), day, 6350, 685)
+        val first = JournalSharing(target).enqueueHistory(emptyList(), listOf(measured))
+        val again = JournalSharing(target).enqueueHistory(emptyList(), listOf(measured))
+        assertEquals(first.pending, again.pending)
+        assertEquals(measured, first.visibleGrowth.single())
+        assertEquals(1, first.pending.size)
+    }
 }

@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
                     page = if (fromPump) Kind.PUMP.name else "home"
                     fromPump = false
                 }
-                "updates", "sharing" -> page = "settings"
+                "updates", "sharing", "growth" -> page = "settings"
                 "routine" -> page = "home"
                 "feishu" -> page = "sharing"
                 else -> home()
@@ -128,7 +128,8 @@ class MainActivity : ComponentActivity() {
                             { selectedDay = it.takeUnless { d -> d == today }?.toString() },
                             { kind, entry -> open(kind, entry) }, ::back, snackbar)
                         "settings" -> SettingsScreen(store.theme, store::changeTheme, { page = "updates" },
-                            { page = "sharing" }, ::back, snackbar)
+                            { page = "sharing" }, { page = "growth" }, ::back, snackbar)
+                        "growth" -> GrowthScreen(store, now, ::back, snackbar, ::show)
                         "sharing" -> JournalSharingScreen(store, sharingStatus, ::back,
                             { page = "feishu" }, { Reminders.sync(this, store) }, snackbar)
                         "feishu" -> FeishuConnectionScreen(::back, snackbar, store) {

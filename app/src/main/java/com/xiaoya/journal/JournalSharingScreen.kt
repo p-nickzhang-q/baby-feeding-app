@@ -130,9 +130,14 @@ internal class SharingUiState {
                 Hint("两台设备在同步前改了同一条。选择要保留的版本。")
                 versions.forEach { version ->
                     val entry = version.entry
+                    val growth = version.growth
                     OutlinedButton({ selected = id to version }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = controlShape) {
                         Text(entry?.let { "${it.kind.label} · ${stamp(it.eventTime)} · ${entryDetail(it)}" +
-                            if (it.note.isBlank()) "" else "\n${it.note}" } ?: "已删除")
+                            if (it.note.isBlank()) "" else "\n${it.note}" }
+                            ?: growth?.let { "成长 · ${it.date.monthValue}月${it.date.dayOfMonth}日 · " +
+                                listOfNotNull(it.weightG?.let(::growthWeightText), it.heightMm?.let(::growthHeightText)).joinToString(" · ") +
+                                if (it.note.isBlank()) "" else "\n${it.note}" }
+                            ?: "已删除")
                     }
                 }
             }
@@ -165,7 +170,7 @@ internal class SharingUiState {
     selected?.let { (id, version) ->
         // Freeze the displayed set when the choice opens; a newly received branch requires a fresh decision.
         val displayed = remember(id, version.id) { shared?.conflicts?.get(id).orEmpty().map { it.id }.toSet() }
-        AlertDialog(onDismissRequest = { selected = null }, title = { Text(if (version.entry == null) "确认删除这条记录？" else "保留所选版本？") },
+        AlertDialog(onDismissRequest = { selected = null }, title = { Text(if (version.entry == null && version.growth == null) "确认删除这条记录？" else "保留所选版本？") },
             text = { Text("其他版本会留在飞书历史中。同步后，各设备的时间线采用这次选择。") },
             confirmButton = { TextButton({
                 selected = null

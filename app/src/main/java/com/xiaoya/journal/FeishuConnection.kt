@@ -129,16 +129,26 @@ internal class FeishuConnection(
         val readToken = authorize(config, "base:record:retrieve")
         val tables = listTables(table, authorize(config, "base:table:read"))
         val partitions = mutableMapOf<Pair<Int, Int>, String>()
+        val growthPartitions = mutableMapOf<Pair<Int, Int>, String>()
         val partition = SharingFields.partition(trial)
+        val growthPartition = SharingFields.growthPartition(trial)
         for ((name, id) in tables) {
-            val match = partition.matchEntire(name) ?: continue
+            val growthMatch = growthPartition.matchEntire(name)
+            val match = growthMatch ?: partition.matchEntire(name) ?: continue
             val key = match.groupValues[1].toInt() to (match.groupValues[2].toIntOrNull() ?: 1)
-            if (partitions.put(key, id) != null) throw SharingFormatError()
+            val bucket = if (growthMatch != null) growthPartitions else partitions
+            if (bucket.put(key, id) != null) throw SharingFormatError()
         }
         // Fail closed on renamed/deleted partitions, incomplete pages, and duplicate revisions.
         val remote = mutableListOf<JournalRevision>()
         for ((key, id) in partitions) {
             readPartition("${tableUrl(table)}/$id/records", key.first, readToken) { row ->
+                if (remote.size >= MAX_REMOTE_REVISIONS) throw SharingLimit()
+                remote += row
+            }
+        }
+        for ((key, id) in growthPartitions) {
+            readPartition("${tableUrl(table)}/$id/records", key.first, readToken, growth = true) { row ->
                 if (remote.size >= MAX_REMOTE_REVISIONS) throw SharingLimit()
                 remote += row
             }
@@ -151,15 +161,19 @@ internal class FeishuConnection(
         for (revisionId in merged.pending.take(minOf(16, remainingCapacity))) {
             ensureActive()
             val row = merged.revisions.getValue(revisionId)
-            var part = partitions.keys.filter { it.first == row.year }.maxOfOrNull { it.second } ?: 1
-            val body = JSONObject().put("fields", SharingFields.encode(row))
+            val measured = row.growth != null
+            val bucket = if (measured) growthPartitions else partitions
+            var part = bucket.keys.filter { it.first == row.year }.maxOfOrNull { it.second } ?: 1
+            val body = JSONObject().put("fields", if (measured) SharingFields.encodeGrowth(row) else SharingFields.encode(row))
             while (true) {
                 ensureActive()
                 if (part > 99) throw SharingLimit()
                 val key = row.year to part
-                val (id, created) = partitions[key]?.let { it to false }
-                    ?: prepareTable(config, table, SharingFields.tableName(row.year, part, trial), SharingFields.schema())
-                partitions[key] = id
+                val (id, created) = bucket[key]?.let { it to false }
+                    ?: prepareTable(config, table, if (measured) SharingFields.growthTableName(row.year, part, trial)
+                        else SharingFields.tableName(row.year, part, trial),
+                        if (measured) SharingFields.growthSchema() else SharingFields.schema())
+                bucket[key] = id
                 val url = "${tableUrl(table)}/$id/records"
                 val full = try {
                     request(URI("$url?client_token=${row.id}"), body, writeToken, FeishuOperation.CREATE_RECORD)
@@ -169,7 +183,7 @@ internal class FeishuConnection(
                     true
                 }
                 var foundCount = 0
-                readPartition(url, row.year, readToken, SharingFields.search(row.id)) { found ->
+                readPartition(url, row.year, readToken, SharingFields.search(row.id), growth = measured) { found ->
                     if (found != row || ++foundCount != 1) throw SharingFormatError()
                 }
                 if (foundCount == 1) break
@@ -185,14 +199,16 @@ internal class FeishuConnection(
     }
 
     private suspend fun readPartition(url: String, year: Int, token: String, filter: JSONObject = JSONObject(),
-        onRow: (JournalRevision) -> Unit) {
+        growth: Boolean = false, onRow: (JournalRevision) -> Unit) {
         var cursor: String? = null
         val seen = mutableSetOf<String>()
         repeat(2_001) {
             coroutineContext.ensureActive()
             val query = cursor?.let { "&page_token=${URLEncoder.encode(it, "UTF-8")}" }.orEmpty()
             val data = request(URI("$url/search?page_size=50$query"), filter, token, FeishuOperation.READ).getJSONObject("data")
-            val size = readItems(data) { item -> SharingFields.read(item, year)?.let(onRow) }
+            val size = readItems(data) { item ->
+                (if (growth) SharingFields.readGrowth(item, year) else SharingFields.read(item, year))?.let(onRow)
+            }
             if (!data.getBoolean("has_more")) return
             if (size == 0) throw SharingFormatError()
             cursor = pageToken(data, seen)

@@ -27,12 +27,16 @@ internal data class JournalRevision(
     val recordId: String,
     val year: Int,
     val parents: Set<String>,
-    val entry: Entry?, // null is a tombstone, not an absent spreadsheet row.
+    val entry: Entry?,           // null with growth == null is a tombstone, not an absent spreadsheet row.
+    val growth: Growth? = null,  // measurements travel in their own annual table but share the revision graph.
 ) {
     init {
         require(isJournalUuid(id) && isJournalUuid(recordId) && id != recordId)
         require(year in 1970..9999 && id !in parents && parents.size <= 64 && parents.all(::isJournalUuid))
-        require(entry?.let { it.id == recordId && sharingYear(it) == year && it.isShareable() } ?: parents.isNotEmpty())
+        require(entry == null || growth == null)
+        val payload = entry?.let { it.id == recordId && sharingYear(it) == year && it.isShareable() } == true ||
+            growth?.let { it.id == recordId && it.year == year && it.isShareable() } == true
+        require(payload || (entry == null && growth == null && parents.isNotEmpty()))
     }
 }
 
@@ -62,6 +66,7 @@ internal class JournalSharing(
     val heads: Map<String, List<JournalRevision>>
     val conflicts: Map<String, List<JournalRevision>>
     val visible: List<Entry>
+    val visibleGrowth: List<Growth>
 
     init {
         val replaced = HashSet<String>()
@@ -101,6 +106,7 @@ internal class JournalSharing(
         conflicts = heads.filterValues { it.size > 1 }
         // A concurrent delete never hides an unresolved edit. No clock decides which branch wins.
         visible = heads.values.mapNotNull { branches -> branches.firstNotNullOfOrNull { it.entry } }
+        visibleGrowth = heads.values.mapNotNull { branches -> branches.firstNotNullOfOrNull { it.growth } }
     }
 
     fun startOn(destination: SharingTarget): JournalSharing {
@@ -108,9 +114,24 @@ internal class JournalSharing(
         return JournalSharing(destination)
     }
 
-    fun save(entry: Entry): JournalSharing = change(entry.id, entry, sharingYear(entry))
+    fun save(entry: Entry): JournalSharing = change(entry.id, entry, null, sharingYear(entry))
 
-    fun enqueueHistory(entries: List<Entry>): JournalSharing {
+    fun save(growth: Growth): JournalSharing = change(growth.id, null, growth, growth.year)
+
+    fun enqueueHistory(entries: List<Entry>, growth: List<Growth> = emptyList()): JournalSharing {
+        var next = enqueueCareHistory(entries)
+        if (growth.isEmpty()) return next
+        val revisions = next.revisions.toMutableMap()
+        val queued = next.pending.toMutableList()
+        for (item in growth) {
+            val revision = JournalRevision(historyGrowthId(item), item.id, item.year, emptySet(), null, item)
+            if (revisions[revision.id]?.let { it != revision } == true) throw SharingFormatError()
+            if (revisions.putIfAbsent(revision.id, revision) == null) queued += revision.id
+        }
+        return JournalSharing(next.target, revisions, queued)
+    }
+
+    private fun enqueueCareHistory(entries: List<Entry>): JournalSharing {
         if (entries.isEmpty()) return this
         val next = revisions.toMutableMap()
         val queued = pending.toMutableList()
@@ -125,15 +146,16 @@ internal class JournalSharing(
     }
 
     fun delete(recordId: String): JournalSharing {
-        val head = heads[recordId]?.singleOrNull()?.takeIf { it.entry != null } ?: throw SharingFormatError()
-        return change(recordId, null, head.year)
+        val head = heads[recordId]?.singleOrNull()?.takeIf { it.entry != null || it.growth != null }
+            ?: throw SharingFormatError()
+        return change(recordId, null, null, head.year)
     }
 
     fun resolve(recordId: String, displayed: Set<String>, keep: String): JournalSharing {
         val branches = conflicts[recordId] ?: throw SharingFormatError()
         if (branches.map { it.id }.toSet() != displayed) throw SharingFormatError()
         val winner = branches.singleOrNull { it.id == keep } ?: throw SharingFormatError()
-        return append(JournalRevision(newId(), recordId, winner.year, displayed, winner.entry))
+        return append(JournalRevision(newId(), recordId, winner.year, displayed, winner.entry, winner.growth))
     }
 
     fun merge(remote: Collection<JournalRevision>): JournalSharing {
@@ -151,10 +173,11 @@ internal class JournalSharing(
         return JournalSharing(target, next, remaining)
     }
 
-    private fun change(recordId: String, entry: Entry?, year: Int): JournalSharing {
+    private fun change(recordId: String, entry: Entry?, growth: Growth?, year: Int): JournalSharing {
         val branches = heads[recordId].orEmpty()
-        if (branches.size > 1 || (branches.isNotEmpty() && branches.single().entry == null)) throw SharingFormatError()
-        return append(JournalRevision(newId(), recordId, year, branches.map { it.id }.toSet(), entry))
+        val live = branches.singleOrNull()?.let { it.entry != null || it.growth != null } ?: (branches.isEmpty())
+        if (branches.size > 1 || !live) throw SharingFormatError()
+        return append(JournalRevision(newId(), recordId, year, branches.map { it.id }.toSet(), entry, growth))
     }
 
     private fun append(revision: JournalRevision) = JournalSharing(target, revisions + (revision.id to revision), pending + revision.id)
@@ -163,6 +186,24 @@ internal class JournalSharing(
         private fun newId() = UUID.randomUUID().toString()
 
         // Identical legacy snapshots of the same record get the same revision on both phones.
+        // Identical legacy snapshots of the same measurement get the same revision on both phones.
+        private fun historyGrowthId(g: Growth): String {
+            val input = ByteArrayOutputStream()
+            DataOutputStream(input).use { out ->
+                out.writeUTF("xiaoya-history-growth-v1")
+                out.writeUTF(g.id)
+                out.writeInt(g.day)
+                out.writeInt(g.weightG ?: -1)
+                out.writeInt(g.heightMm ?: -1)
+                out.writeUTF(g.note)
+            }
+            val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+            bytes[6] = ((bytes[6].toInt() and 0x0f) or 0x40).toByte()
+            bytes[8] = ((bytes[8].toInt() and 0x3f) or 0x80).toByte()
+            val buffer = ByteBuffer.wrap(bytes)
+            return UUID(buffer.long, buffer.long).toString()
+        }
+
         private fun historyRevisionId(e: Entry): String {
             val input = ByteArrayOutputStream()
             DataOutputStream(input).use { out ->

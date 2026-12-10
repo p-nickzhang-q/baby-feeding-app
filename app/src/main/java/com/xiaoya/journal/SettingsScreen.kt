@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
     changeTheme: (Int) -> Unit,
     updates: () -> Unit,
     feishu: () -> Unit,
+    growth: () -> Unit,
     back: () -> Unit,
     snackbar: SnackbarHostState,
 ) {
@@ -45,6 +46,18 @@ import androidx.compose.ui.unit.dp
                         }
                     }
                 }
+            }
+        }
+        OutlinedCard(onClick = growth, modifier = Modifier.fillMaxWidth(), shape = cardShape,
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconBadge(R.drawable.ic_sprout)
+                Column(Modifier.weight(1f)) {
+                    SectionTitle("成长记录")
+                    Hint("体重、身高 · 不进入时间线")
+                }
+                LineIcon(R.drawable.ic_next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         OutlinedCard(onClick = feishu, modifier = Modifier.fillMaxWidth(), shape = cardShape,

@@ -15,6 +15,38 @@ class FeishuSharingTest {
     private val b = FeishuConfig("cli_deviceB", "fixture-b", a.link)
     private val meal = Entry(UUID.randomUUID().toString(), Kind.MEAL, Instant.parse("2026-12-03T06:47:00Z").toEpochMilli(), formula = 42)
 
+    @Test fun growthKeepsItsOwnAnnualTableAndReadsBackExactly() = runBlocking {
+        val remote = SimulatedBase()
+        val client = FeishuConnection(remote::request)
+        val measured = Growth(UUID.randomUUID().toString(), java.time.LocalDate.of(2026, 12, 10).toEpochDay().toInt(), 6350, 685, "满月体检")
+        var device = JournalSharing(SharingTarget("DemoBase", a.appId)).save(measured)
+        device = device.merge(client.syncJournal(a, device))
+        assertTrue(device.pending.isEmpty())
+        assertEquals(listOf(measured), device.visibleGrowth)
+        assertTrue(device.visible.isEmpty())
+        assertTrue(remote.names.any { it == "小芽手记 2026 成长 v1" })
+        assertFalse(remote.names.any { it.contains("共享日记") })
+
+        // A care record still lands in the diary table, so the two families stay separate.
+        device = device.save(meal)
+        device = device.merge(client.syncJournal(a, device))
+        assertTrue(device.pending.isEmpty())
+        assertEquals(meal, device.visible.single())
+        assertTrue(remote.names.any { it == "小芽手记 2026 共享日记 v1" })
+    }
+
+    @Test fun growthRevisionIsRejectedWhenItCannotBeStoredFaithfully() {
+        val id = UUID.randomUUID().toString()
+        val day = java.time.LocalDate.of(2026, 12, 10).toEpochDay().toInt()
+        assertTrue(runCatching { JournalRevision("00000000-0000-4000-9000-000000000001", id, 2026, emptySet(), null,
+            Growth(id, day, 100, null)) }.exceptionOrNull() is IllegalArgumentException)
+        assertTrue(runCatching { JournalRevision("00000000-0000-4000-9000-000000000002", id, 2026, emptySet(), null,
+            Growth(id, day, null, null)) }.exceptionOrNull() is IllegalArgumentException)
+        // The stored year has to be the measurement's own year.
+        assertTrue(runCatching { JournalRevision("00000000-0000-4000-9000-000000000003", id, 2025, emptySet(), null,
+            Growth(id, day, 6350)) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
     @Test fun twoClientsShareEditsAndDeletesAcrossRolloverWithLostResponse() = runBlocking {
         val remote = SimulatedBase(tableCapacity = 2)
         val clientA = FeishuConnection(remote::request)

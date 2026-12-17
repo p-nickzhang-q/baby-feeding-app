@@ -83,28 +83,9 @@ class MainActivity : ComponentActivity() {
                 }
                 "updates", "sharing", "growth" -> page = "settings"
                 "routine" -> page = "home"
-                "voice" -> home()
                 "feishu" -> page = "sharing"
                 else -> home()
             }
-        }
-        fun saveVoice(entries: List<Entry>, finishesSleep: Boolean) {
-            if (entries.isEmpty()) return
-            val saved = mutableListOf<Entry>()
-            for (entry in entries) {
-                val done = runCatching { store.put(entry, finishesSleep && entry.kind == Kind.SLEEP) }.getOrDefault(false)
-                if (!done) {
-                    saved.forEach { item -> runCatching { store.delete(item) } }
-                    Reminders.sync(this, store)
-                    show("保存失败，请重试")
-                    return
-                }
-                saved.add(entry)
-            }
-            Reminders.sync(this, store)
-            selectedDay = Instant.ofEpochMilli(entries.first().eventTime).atZone(zone).toLocalDate()
-                .takeUnless { it == today }?.toString()
-            home(); show("已保存 ${entries.size} 条记录")
         }
         fun save(entry: Entry, finishSleep: Boolean) {
             if (!runCatching { store.put(entry, finishSleep) }.getOrDefault(false)) { show("保存失败，请重试"); return }
@@ -135,7 +116,7 @@ class MainActivity : ComponentActivity() {
                         "home" -> HomeScreen(store, day, today, zone, now, snackbar,
                             { selectedDay = it.takeUnless { d -> d == today }?.toString() }, ::open,
                             reminders = { fromPump = false; page = "reminders" }, settings = { page = "settings" },
-                            routine = { page = "routine" }, voice = { page = "voice" },
+                            routine = { page = "routine" },
                             sharing = store.sharing?.let { { page = "sharing" } },
                             sharingLabel = store.sharing?.let { shared -> when {
                                 shared.conflicts.isNotEmpty() -> "${shared.conflicts.size} 条共享冲突"
@@ -143,7 +124,6 @@ class MainActivity : ComponentActivity() {
                                 shared.pending.isNotEmpty() -> "${shared.pending.size} 项待同步"
                                 else -> sharingTitle
                             } })
-                        "voice" -> VoiceScreen(store, ::back, snackbar, ::saveVoice)
                         "routine" -> RoutineScreen(store, day, today, now, zone,
                             { selectedDay = it.takeUnless { d -> d == today }?.toString() },
                             { kind, entry -> open(kind, entry) }, ::back, snackbar)

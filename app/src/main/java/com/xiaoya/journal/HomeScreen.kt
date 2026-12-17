@@ -23,7 +23,7 @@ import java.time.ZoneId
 
 @Composable internal fun HomeScreen(store: LocalJournal, day: LocalDate, today: LocalDate, zone: ZoneId, now: Long,
     snackbar: SnackbarHostState, chooseDay: (LocalDate) -> Unit, open: (Kind, Entry?) -> Unit,
-    reminders: () -> Unit, settings: () -> Unit, routine: () -> Unit, voice: () -> Unit,
+    reminders: () -> Unit, settings: () -> Unit, routine: () -> Unit,
     sharing: (() -> Unit)? = null, sharingLabel: String? = null) {
     val context = LocalContext.current
     val data = store.entries
@@ -47,11 +47,6 @@ import java.time.ZoneId
         QuickRecordActions(sleeping = store.sleeping != 0L) { open(it, null) }
     }) {
         RecentCareCards(data, store.sleeping, now)
-        OutlinedButton(voice, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = controlShape) {
-            LineIcon(R.drawable.ic_mic)
-            Spacer(Modifier.width(8.dp))
-            Text("语音记一笔")
-        }
         if (sharing != null && sharingLabel != null) TextButton(sharing, Modifier.heightIn(min = 48.dp)) {
             Text(sharingLabel)
         }

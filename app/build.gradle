@@ -39,9 +39,10 @@ android {
         applicationId 'com.xiaoya.journal'
         minSdk 26
         targetSdk 35
-        versionCode 14
-        versionName '0.1.13'
+        versionCode 15
+        versionName '0.1.14'
         buildConfigField 'boolean', 'FEISHU_TRIAL', 'false'
+        ndk { abiFilters 'arm64-v8a' }
     }
     buildFeatures { compose true; buildConfig true }
     compileOptions {
@@ -59,6 +60,7 @@ dependencies {
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.core:core:1.15.0'
+    implementation 'com.alphacephei:vosk-android:0.3.75'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }

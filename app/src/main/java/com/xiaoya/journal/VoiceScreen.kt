@@ -165,6 +165,12 @@ private fun speechErrorMessage(code: Int): String = when (code) {
             state = VoiceState.Failed("系统语音输入没有返回文字。可以再试一次，或返回首页手动记。", "系统语音输入界面")
         }
     }
+    val systemUiHandlers = remember {
+        runCatching {
+            context.packageManager.queryIntentActivities(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0)
+                .mapNotNull { it.activityInfo?.packageName }.distinct()
+        }.getOrDefault(emptyList())
+    }
     fun launchSystemUi() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -172,7 +178,8 @@ private fun speechErrorMessage(code: Int): String = when (code) {
             putExtra(RecognizerIntent.EXTRA_PROMPT, "说一句要记的，比如：喂了60毫升奶粉")
         }
         if (runCatching { systemUi.launch(intent) }.isFailure) {
-            state = VoiceState.Failed("这台手机没有可用的系统语音输入界面，可以用手动记录。", "无法打开语音输入界面")
+            val found = if (systemUiHandlers.isEmpty()) "未查到可响应组件" else "查到 ${systemUiHandlers.joinToString()}"
+            state = VoiceState.Failed("系统语音输入界面打不开：没有能响应语音输入的应用。", "系统语音输入界面 · 启动失败（$found）")
         }
     }
 
@@ -279,17 +286,15 @@ private fun speechErrorMessage(code: Int): String = when (code) {
                     }
                     if (current.detail.isNotBlank()) Hint("诊断：${current.detail}")
                 }
-                val canUseSystemUi = remember { context.packageManager.resolveActivity(
-                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), PackageManager.MATCH_DEFAULT_ONLY) != null }
-                if (canUseSystemUi) {
-                    Panel {
-                        SectionTitle("换用系统语音输入界面")
-                        Hint("跳出系统自己的语音输入框，说同一句话，识别后回到这里解析。")
-                        OutlinedButton({ launchSystemUi() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = controlShape) {
-                            LineIcon(R.drawable.ic_mic)
-                            Spacer(Modifier.width(8.dp))
-                            Text("打开系统语音输入")
-                        }
+                Panel {
+                    SectionTitle("换用系统语音输入界面")
+                    Hint("跳出系统自己的语音输入框，说同一句话，识别后回到这里解析。")
+                    Hint(if (systemUiHandlers.isEmpty()) "系统没有登记语音输入入口，仍可点一下尝试。"
+                        else "系统登记的语音输入入口：${systemUiHandlers.joinToString("、")}")
+                    OutlinedButton({ launchSystemUi() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = controlShape) {
+                        LineIcon(R.drawable.ic_mic)
+                        Spacer(Modifier.width(8.dp))
+                        Text("打开系统语音输入")
                     }
                 }
                 Panel {

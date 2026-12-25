@@ -42,8 +42,6 @@ internal fun secondsText(seconds: Long): String = when {
 }
 internal fun elapsedText(duration: Long) = String.format(Locale.ROOT,"%02d:%02d:%02d",duration/3600,duration/60%60,duration%60)
 internal fun relative(time: Long, now: Long) = if (now - time < 60_000) "刚刚" else "${secondsText((now-time)/1000)}前"
-internal fun initialTime(day: LocalDate?, now: Long) = if (day == null || day == timeOf(now).toLocalDate()) now
-    else day.atTime(timeOf(now).toLocalTime()).atZone(zone).toInstant().toEpochMilli()
 
 @Composable internal fun Hint(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant)

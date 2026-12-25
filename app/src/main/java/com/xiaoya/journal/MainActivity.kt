@@ -143,10 +143,10 @@ class MainActivity : ComponentActivity() {
                                 else show("保存失败，请重试")
                             })
                         Kind.MEAL.name -> MealScreen(row, now, ::back, delete, snackbar, { save(it, false) })
-                        Kind.SLEEP.name -> SleepScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, ::save, ::show)
-                        Kind.DIAPER.name -> DiaperScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, { save(it, false) })
+                        Kind.SLEEP.name -> SleepScreen(store, row, now, ::back, delete, snackbar, ::save, ::show)
+                        Kind.DIAPER.name -> DiaperScreen(store, row, now, ::back, delete, snackbar, { save(it, false) })
                         Kind.PUMP.name -> drafts.SaveableStateProvider(formKey) {
-                            PumpScreen(store, row, if (row == null) day else null, now, ::back, delete, snackbar, { save(it, false) }, {
+                            PumpScreen(store, row, now, ::back, delete, snackbar, { save(it, false) }, {
                                 reminderKind = Kind.PUMP.name; fromPump = true; page = "reminders"
                             })
                         }

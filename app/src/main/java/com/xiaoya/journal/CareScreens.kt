@@ -8,16 +8,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
 import java.util.UUID
 
-@Composable internal fun SleepScreen(store: LocalJournal, row: Entry?, day: LocalDate?, now: Long,
+@Composable internal fun SleepScreen(store: LocalJournal, row: Entry?, now: Long,
     back: () -> Unit, remove: (() -> Unit)?, snackbar: SnackbarHostState, save: (Entry, Boolean) -> Unit, show: (String) -> Unit) {
     val start = store.sleeping
     val context = LocalContext.current
     var cancelStart by rememberSaveable { mutableLongStateOf(0) }
-    val nextTime = initialTime(day, now)
-    var manual by rememberSaveable { mutableStateOf(row != null || (start == 0L && day != null && day != timeOf(now).toLocalDate())) }
+    val nextTime = now
+    var manual by rememberSaveable { mutableStateOf(row != null) }
     var from by rememberSaveable { mutableLongStateOf(row?.time ?: nextTime - 30 * 60_000) }
     var end by rememberSaveable { mutableLongStateOf(row?.end ?: nextTime) }
     var note by rememberSaveable { mutableStateOf(row?.note.orEmpty()) }
@@ -110,9 +109,9 @@ import java.util.UUID
     )
 }
 
-@Composable internal fun DiaperScreen(store: LocalJournal, row: Entry?, day: LocalDate?, now: Long,
+@Composable internal fun DiaperScreen(store: LocalJournal, row: Entry?, now: Long,
     back: () -> Unit, remove: (() -> Unit)?, snackbar: SnackbarHostState, save: (Entry) -> Unit) {
-    var time by rememberSaveable { mutableLongStateOf(row?.time ?: initialTime(day,now)) }
+    var time by rememberSaveable { mutableLongStateOf(row?.time ?: now) }
     var type by rememberSaveable { mutableIntStateOf(row?.value ?: 0) }
     var note by rememberSaveable { mutableStateOf(row?.note.orEmpty()) }
     val last=store.entries.latest(Kind.DIAPER)
@@ -157,10 +156,10 @@ import java.util.UUID
     }
 }
 
-@Composable internal fun PumpScreen(store: LocalJournal, row: Entry?, day: LocalDate?, now: Long,
+@Composable internal fun PumpScreen(store: LocalJournal, row: Entry?, now: Long,
     back: () -> Unit, remove: (() -> Unit)?, snackbar: SnackbarHostState, save: (Entry) -> Unit, reminders: () -> Unit) {
     val id = rememberSaveable { row?.id ?: UUID.randomUUID().toString() }
-    var time by rememberSaveable { mutableLongStateOf(row?.time ?: initialTime(day,now)) }
+    var time by rememberSaveable { mutableLongStateOf(row?.time ?: now) }
     var amount by rememberSaveable { mutableStateOf(row?.value?.takeIf { it>0 }?.toString().orEmpty()) }
     var note by rememberSaveable { mutableStateOf(row?.note.orEmpty()) }
     val entry=Entry(id,Kind.PUMP,time,value=amount.toIntOrNull() ?: 0,note=note.trim())

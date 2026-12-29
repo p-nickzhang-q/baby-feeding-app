@@ -37,6 +37,10 @@ internal fun sleepSummary(seconds: Long): String {
     return if (minutes < 60) "$minutes 分" else "${minutes / 60} 小时 ${minutes % 60} 分"
 }
 
+internal const val MIN_SLEEP_DURATION_MS = 15 * 60_000L
+
+internal fun isRecordableSleep(start: Long, end: Long): Boolean = end - start >= MIN_SLEEP_DURATION_MS
+
 internal fun canBeginSleep(entries: List<Entry>, start: Long, now: Long): Boolean =
     start > 0 && start <= now && entries.none {
         it.kind == Kind.SLEEP && it.time <= now && it.end > start

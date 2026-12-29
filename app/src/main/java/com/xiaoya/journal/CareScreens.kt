@@ -26,7 +26,7 @@ import java.util.UUID
     val conflict = if (manual) overlappingSleep(store.entries, from, end, row?.id)
         else if (start > 0) overlappingSleep(store.entries, start, now) else null
     fun sleepRange(entry: Entry) = "${stamp(entry.time)} — ${stamp(entry.end)}"
-    val valid = if (manual) from < end && end <= now
+    val valid = if (manual) from < end && end <= now && isRecordableSleep(from, end)
         else start != 0L || !customStart || canBeginSleep(store.entries, timerFrom, now)
     Screen(snackbar, header={Header(if(row==null) "记睡眠" else "编辑睡眠","入睡和醒来，各记一次时间",back,{RemoveAction(remove)})},footer={
         PrimaryAction(if(manual) "保存睡眠记录" else if(start==0L) "宝宝睡了" else "宝宝醒了",valid) {
@@ -41,12 +41,25 @@ import java.util.UUID
                 if (finish<=begin || finish>actual) show("请检查入睡和醒来时间")
                 else if (overlap != null) show("与已保存睡眠重叠：${sleepRange(overlap)}。请核对记录，或取消本次计时。")
                 else if (manual && start!=0L && finish>start) show("与 ${stamp(start)} 开始的本机计时重叠，请先核对或取消计时")
+                else if (!isRecordableSleep(begin, finish)) {
+                    if (!manual && start > 0 && store.cancelSleep(start)) {
+                        Reminders.sync(context, store)
+                        back()
+                        show("睡眠不足 15 分钟，未记录")
+                    } else show("睡眠不足 15 分钟，未记录")
+                }
                 else save(Entry(row?.id ?: UUID.randomUUID().toString(),Kind.SLEEP,begin,end=finish,note=note.trim()),!manual)
             }
         }
-        Hint(if (!valid) { if (manual) "醒来时间须晚于入睡，且不能晚于现在" else "入睡时间不能晚于现在，也不能与已记录睡眠重叠" }
-            else if(manual) "睡眠间隔从实际醒来时间起算"
-            else if(start==0L) "可从现在开始，也可指定实际入睡时间" else "点一下结束计时并保存")
+        Hint(if (!valid) {
+                if (manual) if (from < end && end <= now && !isRecordableSleep(from, end)) "睡眠不足 15 分钟，不记录"
+                    else "醒来时间须晚于入睡，且不能晚于现在"
+                else "入睡时间不能晚于现在，也不能与已记录睡眠重叠"
+            }
+            else if(manual) "睡眠间隔从实际醒来时间起算；不足 15 分钟不记录"
+            else if(start==0L) "可从现在开始，也可指定实际入睡时间"
+            else if(!isRecordableSleep(start, now)) "已睡不足 15 分钟，醒来不会记录"
+            else "点一下结束计时并保存")
     }) {
         Hero(Kind.SLEEP,if(start==0L) "睡眠计时" else "正在睡",elapsedText(if(start==0L) 0 else ((now-start)/1000).coerceAtLeast(0)),
             if(start==0L) "可选实际入睡时间，补上已睡的时长" else "${stamp(start)} 入睡 · 退出页面仍会计时",true)

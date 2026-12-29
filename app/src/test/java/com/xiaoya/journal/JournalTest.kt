@@ -108,6 +108,13 @@ class JournalTest {
         assertEquals(at("01T18:00"), schedule(interval, Kind.SLEEP, listOf(previous, finished), now, zone, 0).time)
     }
 
+    @Test fun sleepShorterThanFifteenMinutesIsNotRecordable() {
+        val start = at("01T10:00")
+        assertEquals(false, isRecordableSleep(start, start + 14 * 60_000 + 59_999))
+        assertEquals(true, isRecordableSleep(start, start + 15 * 60_000))
+        assertEquals(true, isRecordableSleep(start, start + 16 * 60_000))
+    }
+
     @Test fun overlappingSleepFindsActualConflictAndIgnoresAdjacentOrEditedRecord() {
         val sleep = Entry("saved", Kind.SLEEP, at("01T05:30"), end = at("01T07:40"))
         assertEquals(sleep, overlappingSleep(listOf(sleep), at("01T05:33"), at("01T07:52")))

@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
@@ -38,7 +39,8 @@ import java.time.ZoneId
                 OutlinedButton({ endDate = end.minusDays(count.toLong()).toString(); chooseDay(LocalDate.parse(endDate)) }, shape = controlShape,
                     contentPadding = PaddingValues(8.dp)) { LineIcon(R.drawable.ic_previous, "上一段日期") }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    SectionTitle("${days.first().monthValue}.${days.first().dayOfMonth} — ${end.monthValue}.${end.dayOfMonth}")
+                    SectionTitle("${days.first().monthValue}.${days.first().dayOfMonth} — ${end.monthValue}.${end.dayOfMonth}",
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Hint(if (days.first().year == end.year) "${end.year} 年" else "${days.first().year} — ${end.year} 年")
                 }
                 OutlinedButton({ endDate = end.plusDays(count.toLong()).coerceAtMost(today).toString(); chooseDay(LocalDate.parse(endDate)) },

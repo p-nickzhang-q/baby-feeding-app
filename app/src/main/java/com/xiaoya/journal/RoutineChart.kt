@@ -25,6 +25,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +42,8 @@ import kotlin.math.roundToInt
     val scheme = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
+    // 列头固定字号，不跟随系统字体放大，避免 7/14 天窄列里被裁切或串位。
+    val headerDensity = Density(density.density, fontScale = 1f)
     val chartHeight = 580.dp
     val inset = 10.dp
     val axisWidth = 56.dp
@@ -69,9 +73,19 @@ import kotlin.math.roundToInt
                             color = if (chosen) scheme.primaryContainer else scheme.surface) {
                             Box(Modifier.height(48.dp).clickable(onClickLabel = "查看 $day 的记录") { chooseDate(day) },
                                 contentAlignment = Alignment.Center) {
-                                Text(if (day == today) "今天" else "${day.monthValue}/${day.dayOfMonth}",
-                                    fontSize = 12.sp, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 1)
+                                CompositionLocalProvider(LocalDensity provides headerDensity) {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center) {
+                                        Text("${day.monthValue}月", fontSize = 10.sp,
+                                            color = if (chosen) scheme.onPrimaryContainer.copy(alpha = .72f) else scheme.onSurfaceVariant,
+                                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                        Text(if (day == today) "今天" else "${day.dayOfMonth}", fontSize = 13.sp,
+                                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (chosen) scheme.onPrimaryContainer else scheme.onSurface,
+                                            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                     }

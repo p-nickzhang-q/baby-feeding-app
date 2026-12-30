@@ -45,7 +45,9 @@ internal fun relative(time: Long, now: Long) = if (now - time < 60_000) "刚刚"
 
 @Composable internal fun Hint(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant)
-@Composable internal fun SectionTitle(text: String) = Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+@Composable internal fun SectionTitle(text: String, maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip) = Text(text, style = MaterialTheme.typography.titleMedium,
+    fontWeight = FontWeight.Bold, maxLines = maxLines, overflow = overflow)
 @Composable internal fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     OutlinedCard(modifier.fillMaxWidth(), shape = cardShape, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
